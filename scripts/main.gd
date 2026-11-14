@@ -32,52 +32,36 @@ func _ready() -> void:
 	terrain.generate(7)
 	print("Рельєф згенеровано за %d мс" % (Time.get_ticks_msec() - t0))
 
-	# --- земля ---
-	var ground := Sprite2D.new()
-	ground.name = "Ground"
+	# Статичні вузли лежать у scenes/main.tscn (видно в редакторі),
+	# а тут їх лише наповнюємо даними.
+	$EditorPreview.queue_free()
+
+	var ground := $Ground as Sprite2D
 	ground.texture = ImageTexture.create_from_image(terrain.image)
-	ground.centered = false
 	ground.scale = Vector2(Cfg.PX, Cfg.PX * Cfg.TILT)
 	var gm := ShaderMaterial.new()
 	gm.shader = load("res://shaders/ground.gdshader")
 	ground.material = gm
-	add_child(ground)
-
-	var decals := Node2D.new()
-	decals.name = "Decals"
-	add_child(decals)
 
 	# --- симуляція ---
 	sim = SimWorld.new(terrain.land, Cfg.MAP_W, Cfg.MAP_H, Cfg.PX)
 	sim.set_trees(terrain.tree_pos, terrain.tree_variant)
 
 	# --- візуал ---
-	fx = FxPool.new()
-	fx.name = "Fx"
-	view = SimView.new()
-	view.name = "View"
-	add_child(view)
-	add_child(fx)
+	fx = $Fx as FxPool
+	view = $View as SimView
 	view.setup(sim, fx)
 	view.rebuild()
 
-	cursor = CursorView.new()
+	cursor = $Cursor as CursorView
 	cursor.game = self
-	cursor.z_index = 11
-	add_child(cursor)
 
-	var cm := CanvasModulate.new()
-	cm.color = Color(0.62, 0.69, 0.90)
-	add_child(cm)
-
-	cam = Camera2D.new()
+	cam = $Camera as Camera2D
 	cam.position = Cfg.to_screen(terrain.island_center)
-	add_child(cam)
 
 	_build_atmosphere()
 
-	hud = Hud.new()
-	add_child(hud)
+	hud = $Hud as Hud
 	hud.tool_selected.connect(func(id: int) -> void: tool = id)
 	hud.clear_requested.connect(clear_all)
 	hud.crowd_requested.connect(spawn_test_crowd)
