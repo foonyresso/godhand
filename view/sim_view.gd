@@ -43,17 +43,27 @@ func setup(p_sim: SimWorld, p_fx: FxPool) -> void:
 		_uv[k] = _atlas.uv(k)
 	_buckets.resize(Y_BUCKETS + 2)
 
-	var shader := load("res://shaders/sprite_batch.gdshader") as Shader
+	var quad_shader := load("res://shaders/sprite_batch.gdshader") as Shader
 	_shadow_mat = ShaderMaterial.new()
-	_shadow_mat.shader = shader
-	_sprite_mat = ShaderMaterial.new()
-	_sprite_mat.shader = shader
+	_shadow_mat.shader = quad_shader
 	var arrow_mat := ShaderMaterial.new()
-	arrow_mat.shader = shader
+	arrow_mat.shader = quad_shader
 
-	_shadow_mm = _make_mm(_shadow_mat, 4096)
-	_sprite_mm = _make_mm(_sprite_mat, 4096)
-	_arrow_mm = _make_mm(arrow_mat, 1024)
+	# Юніти, дерева й будинки: анімований меш з 8 частин + шейдер-скелет
+	_sprite_mat = ShaderMaterial.new()
+	_sprite_mat.shader = load("res://shaders/unit_batch.gdshader") as Shader
+	_sprite_mat.set_shader_parameter("atlas_px", _atlas.size)
+	var part_uv: Array[Vector4] = []
+	for v in 4:
+		for i in 8:
+			part_uv.append(_uv["p_%d_%d" % [v, i]])
+	_sprite_mat.set_shader_parameter("part_uv", part_uv)
+	var static_uv: Array[Vector4] = [_uv["t_0"], _uv["t_1"], _uv["t_2"], _uv["h_0"], _uv["h_1"], Vector4(), Vector4(), Vector4()]
+	_sprite_mat.set_shader_parameter("static_uv", static_uv)
+
+	_shadow_mm = _make_mm(_shadow_mat, 4096, null)
+	_sprite_mm = _make_mm(_sprite_mat, 4096, _body_mesh())
+	_arrow_mm = _make_mm(arrow_mat, 1024, null)
 	_capacity = 4096
 	_sbuf.resize(_capacity * STRIDE)
 	_hbuf.resize(_capacity * STRIDE)
@@ -63,14 +73,35 @@ func setup(p_sim: SimWorld, p_fx: FxPool) -> void:
 	_sorted.resize(_capacity)
 
 
-func _make_mm(mat: ShaderMaterial, n: int) -> MultiMesh:
+## Меш юніта: 8 чотирикутників. Кути (0..1) лежать у VERTEX, а справжню геометрію
+## частин рахує шейдер за VERTEX_ID (4 вершини на частину).
+func _body_mesh() -> ArrayMesh:
+	var verts := PackedVector2Array()
+	var idx := PackedInt32Array()
+	for part in 8:
+		var b := part * 4
+		verts.append_array(PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]))
+		idx.append_array(PackedInt32Array([b, b + 1, b + 2, b, b + 2, b + 3]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = verts
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return m
+
+
+func _make_mm(mat: ShaderMaterial, n: int, mesh: Mesh) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_2D
 	mm.use_colors = true
 	mm.use_custom_data = true
-	var q := QuadMesh.new()
-	q.size = Vector2(1, 1)
-	mm.mesh = q
+	if mesh == null:
+		var q := QuadMesh.new()
+		q.size = Vector2(1, 1)
+		mesh = q
+	mm.mesh = mesh
 	mm.instance_count = n
 	mm.visible_instance_count = 0
 	var inst := MultiMeshInstance2D.new()
@@ -163,6 +194,7 @@ func _rebuild_batch() -> void:
 
 
 func _put(buf: PackedFloat32Array, k: int, w: float, h: float, ox: float, oy: float, vx: float, vy: float, flags: int, alpha: float, uv: Vector4, ca: float = 1.0, sa: float = 0.0) -> void:
+	# (для тіней, стріл; юніти й статика пишуться через _put_body)
 	var o := k * STRIDE
 	buf[o] = w * ca
 	buf[o + 1] = -h * sa
@@ -186,32 +218,51 @@ func _shadow(k: int, fx_pos: Vector2, w: float, h: float, vel: Vector2, alpha: f
 	_put(_hbuf, k, w, h, fx_pos.x, fx_pos.y - 1.0, vel.x, vel.y, 0, alpha, _uv["shadow"])
 
 
+func _put_body(k: int, ox: float, oy: float, vx: float, vy: float, flags: int, alpha: float, variant: float, t: float, seed: float) -> void:
+	var o := k * STRIDE
+	var buf := _sbuf
+	buf[o] = SCALE
+	buf[o + 1] = 0.0
+	buf[o + 2] = 0.0
+	buf[o + 3] = ox
+	buf[o + 4] = 0.0
+	buf[o + 5] = SCALE
+	buf[o + 6] = 0.0
+	buf[o + 7] = oy
+	buf[o + 8] = vx
+	buf[o + 9] = vy
+	buf[o + 10] = float(flags)
+	buf[o + 11] = alpha
+	buf[o + 12] = variant
+	buf[o + 13] = t
+	buf[o + 14] = seed
+	buf[o + 15] = 0.0
+
+
 func _write_unit(k: int, i: int) -> void:
 	var s := sim
 	var p := s.pos[i]
 	var feet := Vector2(p.x, p.y * Cfg.TILT)
-	var uv: Vector4 = _uv["u_%d_%d" % [s.kind[i], s.fac[i]]]
-	var w := uv.z * _atlas.size.x * SCALE
-	var h := uv.w * _atlas.size.y * SCALE
+	var variant := float(s.kind[i] * 2 + s.fac[i])
+	var seed := s.phase[i] / TAU
+	var flags := 4 if s.face_left[i] == 1 else 0
 	if s.alive[i] == 2:
 		var u := 1.0 - s.dying[i] / SimWorld.DEATH_TIME
-		var ang := minf(u * 3.0, 1.0) * (PI * 0.5) * (1.0 if sin(s.phase[i] * 7.0) > 0.0 else -1.0)
-		var sa := sin(ang)
-		var ca := cos(ang)
 		var alpha := clampf(s.dying[i] / 0.5, 0.0, 1.0)
-		_put(_sbuf, k, w, h, feet.x + h * 0.5 * sa, feet.y - h * 0.5 * ca, 0.0, 0.0, 4 if s.face_left[i] == 1 else 0, alpha, uv, ca, sa)
+		_put_body(k, feet.x, feet.y, 0.0, 0.0, flags | 32, alpha, variant, u, seed)
 		_shadow(k, feet, 20.0, 9.0, Vector2.ZERO, alpha)
 		return
 	var v := s.vel[i]
 	var vs := Vector2(v.x, v.y * Cfg.TILT)
-	var flags := 0
+	var t := 0.0
 	if v.length_squared() > 1.0:
 		flags |= 1
 	if s.flash[i] > 0.0:
 		flags |= 2
-	if s.face_left[i] == 1:
-		flags |= 4
-	_put(_sbuf, k, w, h, feet.x, feet.y - h * 0.5, vs.x, vs.y, flags, 1.0, uv)
+	if s.atk_t[i] < SimWorld.ATTACK_ANIM[s.kind[i]]:
+		flags |= 16
+		t = s.atk_t[i]
+	_put_body(k, feet.x, feet.y, vs.x, vs.y, flags, 1.0, variant, t, seed)
 	_shadow(k, feet, 20.0, 9.0, vs, 1.0)
 
 
@@ -219,10 +270,7 @@ func _write_tree(k: int, t: int) -> void:
 	var s := sim
 	var p := s.tree_pos[t]
 	var feet := Vector2(p.x, p.y * Cfg.TILT)
-	var uv: Vector4 = _uv["t_%d" % s.tree_variant[t]]
-	var w := uv.z * _atlas.size.x * SCALE
-	var h := uv.w * _atlas.size.y * SCALE
-	_put(_sbuf, k, w, h, feet.x, feet.y - h * 0.5, 0.0, 0.0, 8, 1.0, uv)
+	_put_body(k, feet.x, feet.y, 0.0, 0.0, 8, 1.0, 100.0 + s.tree_variant[t], 0.0, 0.0)
 	_shadow(k, feet, 30.0, 12.0, Vector2.ZERO, 1.0)
 
 
@@ -230,11 +278,8 @@ func _write_house(k: int, hid: int) -> void:
 	var s := sim
 	var p: Vector2 = s.h_pos[hid]
 	var feet := Vector2(p.x, p.y * Cfg.TILT)
-	var uv: Vector4 = _uv["h_%d" % s.h_fac[hid]]
-	var w := uv.z * _atlas.size.x * SCALE
-	var h := uv.w * _atlas.size.y * SCALE
 	var flags := 2 if s.h_flash[hid] > 0.0 else 0
-	_put(_sbuf, k, w, h, feet.x, feet.y - h * 0.5, 0.0, 0.0, flags, 1.0, uv)
+	_put_body(k, feet.x, feet.y, 0.0, 0.0, flags, 1.0, 103.0 + s.h_fac[hid], 0.0, 0.0)
 	_shadow(k, feet, 84.0, 28.0, Vector2.ZERO, 1.0)
 
 

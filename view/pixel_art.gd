@@ -4,39 +4,22 @@ extends RefCounted
 ## тому в репо немає бінарних ассетів. Усі спрайти пакуються в один атлас,
 ## щоб малювати їх одним батчем (MultiMesh).
 
-const SWORD_ROWS := [
-	"....hhh.....",
-	"...hhhhh....",
-	"...hhhkf..s.",
-	"....fff...s.",
-	"...lcccc..s.",
-	"..dlccccc.s.",
-	"..dcccccc.s.",
-	"..dccccccggg",
-	"..dcccccc.f.",
-	"...kcccck...",
-	"...kkkkkk...",
-	"...kk..kk...",
-	"...kk..kk...",
-	"..kkk..kkk..",
-]
+const PART_NAMES := ["arm_b", "leg_b", "leg_f", "torso", "head", "arm_f", "weapon", "effect"]
 
-const ARCHER_ROWS := [
-	"....ddd..w..",
-	"...ddddd.tw.",
-	"...ddfkd.tw.",
-	"....fff..tw.",
-	"...lcccc.tw.",
-	"..dlccccffw.",
-	"..dccccc.tw.",
-	"..dccccc.tw.",
-	"..dccccc.tw.",
-	"...kccck.tw.",
-	"...kkkkk..w.",
-	"...kk.kk....",
-	"...kk.kk....",
-	"..kkk.kkk...",
-]
+# Частини тіла (довжина рядка = ширина). Літери: k контур, f шкіра, h сталь, s клинок,
+# g золото, w дерево, t тятива/оперення, c/d/l колір фракції (основний/темний/світлий),
+# p/q штани.
+const ARM_B := ["dd", "dd", "dd", "dd", "ff", "ff"]
+const ARM_F := ["lc", "lc", "lc", "lc", "ff", "ff"]
+const LEG_B := ["pp", "pp", "pp", "pp", "kk", "kk"]
+const LEG_F := ["qq", "qq", "qq", "qq", "kk", "kk"]
+const TORSO_SWORD := ["lccccd", "lccccd", "lccccd", "lccccd", "kkkkkk", "dcccdd"]
+const TORSO_ARCHER := ["lcctcd", "lcctcd", "lctccd", "ltcccd", "kkkkkk", "dcccdd"]
+const HEAD_SWORD := [".hhhh.", "hhhhhh", "hhhfkf", ".hhfff", "..kfff", "...kk."]
+const HEAD_ARCHER := [".dddd.", "ddddld", "dddfkf", ".ddfff", "..kfff", "...kk."]
+const SWORD := [".s.", ".s.", ".s.", ".s.", ".s.", ".s.", ".s.", ".s.", "ggg", ".w.", ".w."]
+const BOW := ["t.w.", "t.ww", "tw.w", "tw.w", "t..w", "t..w", "t..w", "t..w", "t..w", "t..w", "t..w", "tw.w", "t.ww", "t.w."]
+const NOCK := ["ttttttttss"]
 
 static var _atlas: AtlasData = null
 
@@ -55,16 +38,27 @@ static func atlas() -> AtlasData:
 	if _atlas != null:
 		return _atlas
 	var a := AtlasData.new()
-	a.size = Vector2(256, 64)
-	var img := Image.create(256, 64, false, Image.FORMAT_RGBA8)
-	var cur := [1]   # лямбда копіює прості змінні, тому лічильник у масиві
+	a.size = Vector2(256, 128)
+	var img := Image.create(256, 128, false, Image.FORMAT_RGBA8)
+	# простий "поличковий" пакувальник: рядки по 256 пікселів
+	var cur := [1, 1, 0]   # x, y, висота поточного рядка (лямбда копіює прості змінні)
 	var put := func(name: String, sprite: Image) -> void:
-		img.blit_rect(sprite, Rect2i(Vector2i.ZERO, sprite.get_size()), Vector2i(cur[0], 1))
-		a.rects[name] = Rect2i(cur[0], 1, sprite.get_width(), sprite.get_height())
-		cur[0] += sprite.get_width() + 2
-	for f in 2:
-		for k in 2:
-			put.call("u_%d_%d" % [k, f], _unit(k, f))
+		var w := sprite.get_width()
+		var h := sprite.get_height()
+		if cur[0] + w + 1 > 256:
+			cur[0] = 1
+			cur[1] += cur[2] + 2
+			cur[2] = 0
+		img.blit_rect(sprite, Rect2i(Vector2i.ZERO, sprite.get_size()), Vector2i(cur[0], cur[1]))
+		a.rects[name] = Rect2i(cur[0], cur[1], w, h)
+		cur[0] += w + 2
+		cur[2] = maxi(cur[2], h)
+	for k in 2:
+		for f in 2:
+			var v := k * 2 + f
+			var parts := unit_parts(k, f)
+			for i in parts.size():
+				put.call("p_%d_%d" % [v, i], parts[i])
 	for f in 2:
 		put.call("h_%d" % f, _house(f))
 	for v in 3:
@@ -76,14 +70,28 @@ static func atlas() -> AtlasData:
 	return a
 
 
-static func _unit(k: int, f: int) -> Image:
-	var rows: Array = SWORD_ROWS if k == 0 else ARCHER_ROWS
+## Спрайти частин тіла юніта: [рука-зад, нога-зад, нога-перед, торс, голова, рука-перед, зброя, ефект]
+static func unit_parts(k: int, f: int) -> Array[Image]:
 	var main := Cfg.faction_color(f)
 	var pal := {
 		"k": Color("15121d"), "f": Color("e0b080"), "h": Color("8c95a6"), "s": Color("dfe6f0"),
 		"g": Color("c9a24a"), "w": Color("7a5532"), "t": Color("d8ccb0"),
+		"p": Color("2b2733"), "q": Color("3a3542"),
 		"c": main, "d": main.darkened(0.4), "l": main.lightened(0.25),
 	}
+	var out: Array[Image] = []
+	out.append(_from_rows(ARM_B, pal))
+	out.append(_from_rows(LEG_B, pal))
+	out.append(_from_rows(LEG_F, pal))
+	out.append(_from_rows(TORSO_SWORD if k == 0 else TORSO_ARCHER, pal))
+	out.append(_from_rows(HEAD_SWORD if k == 0 else HEAD_ARCHER, pal))
+	out.append(_from_rows(ARM_F, pal))
+	out.append(_from_rows(SWORD if k == 0 else BOW, pal))
+	out.append(_slash() if k == 0 else _from_rows(NOCK, pal))
+	return out
+
+
+static func _from_rows(rows: Array, pal: Dictionary) -> Image:
 	var w: int = (rows[0] as String).length()
 	var h := rows.size()
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
@@ -93,6 +101,21 @@ static func _unit(k: int, f: int) -> Image:
 			var ch := row[x]
 			if pal.has(ch):
 				img.set_pixel(x, y, pal[ch])
+	return img
+
+
+## Дуга змаху меча: світлий півмісяць, до кінця яскравіший.
+static func _slash() -> Image:
+	var img := Image.create(14, 14, false, Image.FORMAT_RGBA8)
+	for step in 40:
+		var ang := lerpf(-1.25, 1.25, step / 39.0)
+		var x := int(round(cos(ang) * 11.0 - 1.0))
+		var y := int(round(7.0 + sin(ang) * 6.5))
+		var bright := 0.45 + 0.55 * (step / 39.0)
+		for th in 2:
+			var xx := x - th
+			if xx >= 0 and xx < 14 and y >= 0 and y < 14:
+				img.set_pixel(xx, y, Color(1.0, 0.97, 0.88, bright))
 	return img
 
 
@@ -179,10 +202,13 @@ static func _shadow() -> Image:
 
 
 static func _arrow() -> Image:
-	var img := Image.create(8, 3, false, Image.FORMAT_RGBA8)
-	_rect(img, 0, 1, 7, 1, Color("e8dcc0"))
-	_rect(img, 6, 0, 2, 3, Color("cfd8e3"))
-	_rect(img, 0, 0, 1, 3, Color("a89870"))
+	var img := Image.create(14, 3, false, Image.FORMAT_RGBA8)
+	for x in 5:                                       # слід за стрілою
+		img.set_pixel(x, 1, Color(1.0, 0.9, 0.7, 0.10 + 0.08 * x))
+	_rect(img, 5, 1, 7, 1, Color("e8dcc0"))           # древко
+	_rect(img, 11, 0, 3, 3, Color("cfd8e3"))          # наконечник
+	img.set_pixel(13, 1, Color("ffffff"))
+	_rect(img, 5, 0, 1, 3, Color("a89870"))           # оперення
 	return img
 
 

@@ -27,6 +27,10 @@ const SPEED := [52.0, 46.0]
 const SIGHT := [220.0, 260.0]
 const REACH := [16.0, 0.0]
 const SHOOT_RANGE := [0.0, 170.0]
+# Тривалість анімації удару, затримка до моменту влучання/пострілу, час нерухомості
+const ATTACK_ANIM := [0.55, 0.62]
+const HIT_DELAY := [0.24, 0.36]
+const ATTACK_LOCK := [0.45, 0.5]
 const KEEP_AWAY := 45.0           # лучник відступає, якщо ворог ближче
 const ARROW_SPEED := 280.0
 
@@ -56,6 +60,8 @@ var dying := PackedFloat32Array()
 var wait := PackedFloat32Array()
 var phase := PackedFloat32Array()   # випадкова фаза: кут підходу й анімація
 var face_left := PackedByteArray()
+var atk_t := PackedFloat32Array()      # час від початку останнього удару (для анімації)
+var atk_pend := PackedFloat32Array()   # скільки лишилось до влучання (<0 — нема)
 var tgt_type := PackedByteArray()   # 0 нема, 1 юніт, 2 дім
 var tgt_id := PackedInt32Array()
 var tgt_gen := PackedInt32Array()
@@ -168,6 +174,8 @@ func spawn_unit(f: int, k: int, p: Vector2, home_pos: Vector2) -> int:
 	wait[i] = randf() * 2.0
 	phase[i] = randf() * TAU
 	face_left[i] = 0
+	atk_t[i] = 99.0
+	atk_pend[i] = -1.0
 	tgt_type[i] = 0
 	count[f] += 1
 	return i
@@ -270,6 +278,12 @@ func tick(dt: float) -> void:
 			continue
 		cd[i] -= dt
 		flash[i] -= dt
+		atk_t[i] += dt
+		if atk_pend[i] > 0.0:
+			atk_pend[i] -= dt
+			if atk_pend[i] <= 0.0:
+				atk_pend[i] = -1.0
+				_exec_attack(i)
 		if i % AI_SLICES == slice:
 			_retarget(i)
 		_act(i, dt)
@@ -331,6 +345,8 @@ func _act(i: int, dt: float) -> void:
 	var spd: float = SPEED[k]
 	var moved := Vector2.ZERO
 
+	var locked: bool = atk_t[i] < ATTACK_LOCK[k]
+
 	# відкидання
 	if kb[i].length_squared() > 1.0:
 		moved += _step(i, kb[i] * dt)
@@ -365,7 +381,10 @@ func _act(i: int, dt: float) -> void:
 		var dir := to / maxf(d, 0.01)
 		if absf(dir.x) > 0.1:
 			face_left[i] = 1 if dir.x < 0.0 else 0
-		if k == Kind.SWORD:
+		if locked:
+			if absf(dir.x) > 0.1 and atk_pend[i] > 0.0:
+				face_left[i] = 1 if dir.x < 0.0 else 0
+		elif k == Kind.SWORD:
 			if edge > REACH[k]:
 				# підходимо до своєї точки на колі навколо цілі, щоб не збиватись в купу
 				var aim := tp + Vector2.from_angle(phase[i]) * (trad + 4.0)
@@ -374,8 +393,7 @@ func _act(i: int, dt: float) -> void:
 				if al > 1.0:
 					moved += _step(i, ad / al * spd * dt)
 			elif cd[i] <= 0.0:
-				cd[i] = COOLDOWN[k]
-				_melee_hit(i, tt)
+				_start_attack(i)
 		else:
 			var rng: float = SHOOT_RANGE[k]
 			if edge > rng * 0.92:
@@ -383,8 +401,7 @@ func _act(i: int, dt: float) -> void:
 			elif tt == 1 and edge < KEEP_AWAY:
 				moved += _step(i, -dir * spd * 0.8 * dt)
 			if edge <= rng and cd[i] <= 0.0:
-				cd[i] = COOLDOWN[k]
-				_shoot(i, tt, tp)
+				_start_attack(i)
 	vel[i] = moved / dt
 
 
@@ -419,12 +436,42 @@ func _step(i: int, v: Vector2) -> Vector2:
 	return Vector2.ZERO
 
 
-func _melee_hit(i: int, tt: int) -> void:
-	var dmg: float = DMG[kind[i]] * randf_range(0.85, 1.15)
+func _start_attack(i: int) -> void:
+	var k := kind[i]
+	cd[i] = COOLDOWN[k]
+	atk_t[i] = 0.0
+	atk_pend[i] = HIT_DELAY[k]
+
+
+## Момент влучання/пострілу, синхронізований з анімацією.
+func _exec_attack(i: int) -> void:
+	if alive[i] != 1:
+		return
+	var tt := tgt_type[i]
+	var tp := Vector2.ZERO
 	if tt == 1:
-		damage_unit(tgt_id[i], dmg, pos[i])
+		var j := tgt_id[i]
+		if alive[j] != 1 or gen[j] != tgt_gen[i]:
+			return
+		tp = pos[j]
+	elif tt == 2:
+		if not h_alive[tgt_id[i]]:
+			return
+		tp = h_pos[tgt_id[i]]
 	else:
-		damage_house(tgt_id[i], dmg * 1.5)
+		return
+	var k := kind[i]
+	if k == Kind.SWORD:
+		var reach_now: float = REACH[k] + (HOUSE_RADIUS if tt == 2 else UNIT_RADIUS) + 8.0
+		if pos[i].distance_to(tp) > reach_now:
+			return   # ворог встиг відійти
+		var dmg: float = DMG[k] * randf_range(0.85, 1.15)
+		if tt == 1:
+			damage_unit(tgt_id[i], dmg, pos[i])
+		else:
+			damage_house(tgt_id[i], dmg * 1.5)
+	else:
+		_shoot(i, tt, tp)
 
 
 func _shoot(i: int, tt: int, tp: Vector2) -> void:
@@ -536,6 +583,8 @@ func _ensure(n: int) -> void:
 	wait.resize(n)
 	phase.resize(n)
 	face_left.resize(n)
+	atk_t.resize(n)
+	atk_pend.resize(n)
 	tgt_type.resize(n)
 	tgt_id.resize(n)
 	tgt_gen.resize(n)

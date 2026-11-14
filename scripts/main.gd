@@ -258,6 +258,7 @@ func spawn_test_crowd() -> void:
 
 ## Службові аргументи для розробки (після `--`):
 ##   --demo            одразу поставити по дому кожної фракції
+##   --duel            кілька одиночних бійців (перевірка анімацій)
 ##   --crowd           додати тестові натовпи
 ##   --meteor[=сек]    кинути метеорит у центр (за замовчуванням на 4-й секунді)
 ##   --zoom=1.5        стартовий зум
@@ -271,6 +272,12 @@ func _dev_args() -> void:
 		if a == "--demo":
 			sim.place_house(0, c + Vector2(-330, 40))
 			sim.place_house(1, c + Vector2(330, -20))
+		elif a == "--duel":
+			# кілька одиночних бійців для перевірки анімацій
+			sim.spawn_unit(0, SimWorld.Kind.SWORD, c + Vector2(-26, 0), c)
+			sim.spawn_unit(1, SimWorld.Kind.SWORD, c + Vector2(26, 0), c)
+			sim.spawn_unit(0, SimWorld.Kind.ARCHER, c + Vector2(-110, 70), c)
+			sim.spawn_unit(1, SimWorld.Kind.ARCHER, c + Vector2(110, 70), c)
 		elif a == "--crowd":
 			spawn_test_crowd()
 		elif a.begins_with("--meteor"):
@@ -286,6 +293,7 @@ func _dev_args() -> void:
 		elif a.begins_with("--delay="):
 			delay = float(a.substr(8))
 	if shot != "":
+		cursor.visible = false
 		get_tree().create_timer(delay).timeout.connect(func() -> void:
 			get_viewport().get_texture().get_image().save_png(shot)
 			get_tree().quit())
