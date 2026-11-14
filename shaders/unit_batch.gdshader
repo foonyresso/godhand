@@ -5,7 +5,7 @@ shader_type canvas_item;
 //
 // Дані інстансу:
 //   INSTANCE_CUSTOM = (варіант, t, зерно, 0)
-//       варіант 0..3 = вид*2+фракція (юніт), 100+N = статичний спрайт (дерево/будинок)
+//       варіант 0..15 = тип*кількість_фракцій+фракція (юніт), 100+N = статичний спрайт (дерево/будинок)
 //       t = час від початку удару (атака) або прогрес смерті 0..1
 //   COLOR = (vel_x, vel_y, прапорці, прозорість)
 //       прапорці: 1 іде, 2 спалах, 4 віддзеркалити, 8 гойдається (дерево), 16 б'є, 32 помирає
@@ -15,8 +15,9 @@ shader_type canvas_item;
 
 uniform float since_tick = 0.0;
 uniform vec2 atlas_px = vec2(256.0, 128.0);
-uniform vec4 part_uv[32];    // [варіант*8+частина] = (u, v, w, h) в атласі
-uniform vec4 static_uv[8];   // 0..2 дерева, 3..4 будинки
+uniform vec4 part_uv[128];       // [варіант*8+частина] = (u, v, w, h) в атласі
+uniform vec4 static_uv[16];      // 0..2 дерева, 3.. будинки фракцій
+uniform float variant_anim[16];  // риг анімації варіанта: 0 ближній бій, 1 лук
 
 varying vec2 v_fa;           // (спалах, прозорість)
 
@@ -70,7 +71,7 @@ void vertex() {
 		}
 	} else {
 		// ---- юніт ----
-		int kind = variant / 2;           // 0 мечник, 1 лучник
+		int kind = int(variant_anim[variant] + 0.5);   // 0 ближній бій, 1 лук
 		float t = cd.y;
 		float walk_w = TIME * 10.0 + seed * TAU_F;
 		float sw = sin(walk_w);
