@@ -6,7 +6,7 @@ config_version=5
 config/name="GodHand"
 config/description="Прототип god-sim: дві фракції, дім, рука божа (метеорит)."
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.3", "GL Compatibility")
+config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 
 [display]
