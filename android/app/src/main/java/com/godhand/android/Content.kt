@@ -56,7 +56,8 @@ object Content {
         } catch (e: Exception) {
             dir.listFiles()?.filter { !it.name.startsWith("_") }?.forEach { it.delete() }
             version = 0
-            apply()
+            // битий вбудований пакет не повинен валити запуск: залишаються значення за замовчуванням
+            try { apply() } catch (e2: Exception) { }
         }
     }
 
