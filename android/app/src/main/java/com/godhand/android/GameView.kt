@@ -221,6 +221,7 @@ class GameView(context: Context, private val updater: Updater, private val onExi
     private fun drawHouses(c: Canvas) {
         val atlas = Sprites.atlas
         val src = Sprites.src
+        if (src.isEmpty()) return
         for (h in 0 until MAX_HOUSES) {
             if (!world.hAlive[h]) continue
             val x = world.hX[h]; val y = world.hY[h]
@@ -233,6 +234,7 @@ class GameView(context: Context, private val updater: Updater, private val onExi
     private fun drawUnits(c: Canvas) {
         val atlas = Sprites.atlas
         val src = Sprites.src
+        if (src.isEmpty()) return
         val halfW = width / 2f / zoom + 24f
         val halfH = height / 2f / zoom + 24f
         val l = camX - halfW; val r = camX + halfW

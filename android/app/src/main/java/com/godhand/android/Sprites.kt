@@ -78,8 +78,7 @@ object Sprites {
         }
 
         for (face in 0..1) for (team in 0..1) for (kind in 0..2) for (variant in 0..3) {
-            val frames = classes.getJSONObject(names[kind]).let { if (it.has("frames")) it.getJSONArray("frames") else null }
-                ?: classes.getJSONArray(names[kind])
+            val frames = classes.getJSONArray(names[kind])
             for (f in 0..1) {
                 draw(frames.getJSONArray(f), team, variant)
                 put(index(face, team, kind, variant, f), face == 1)
