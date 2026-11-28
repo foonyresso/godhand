@@ -1,41 +1,38 @@
-# Бриф для нейронки: GodHand
+# Brief for AI reviewers: GodHand (round 4)
 
-> **ВАЖЛИВО: віддай відповідь окремим завантажуваним файлом `.md` (назва `ANSWER_<модель>_round<N>.md`, наприклад `ANSWER_Gemini_round3.md`), а НЕ текстом у чаті.**
-> Якщо не можеш створити файл, скажи про це першим рядком, а потім дай повний текст одним блоком коду з Markdown.
+> **IMPORTANT: deliver your answer as a separate downloadable `.md` file named `ANSWER_<model>_round4.md` (for example `ANSWER_Gemini_round4.md`). Do NOT paste a long answer into the chat.**
+> If you cannot create a file, say so in your first line and then give the full text in one Markdown code block.
+> **First line of the file:** `Model: <your model> · Round: 4`.
 
-**Поточне коло правки: 3.** (`N` у назві файлу це число.) **Першим рядком у файлі напиши, яка ти модель і яке це коло**, наприклад: `Модель: Gemini · Коло: 3`.
+You help design a **large self-playing strategy sandbox** for Android (Kotlin, 16x16 pixel art, `Canvas`, thousands of units on weak phones).
+The player is a god: places one central house, and a settlement of two people grows into a kingdom on its own.
+References: WorldBox (main), Warcraft 3, RimWorld, Civilization, Settlers, Black & White, Dwarf Fortress, The Sims, Cities: Skylines, Kenshi.
 
-Ти допомагаєш спроєктувати **велику самограючу стратегію-пісочницю** для Android (Kotlin, піксель-арт 16×16, `Canvas`, тисячі юнітів на слабкому телефоні).
-Гравець є Богом: ставить центральний будиночок, а поселення з двох людей саме росте до королівства.
-Референси: WorldBox (головний), Warcraft 3, RimWorld, Civilization, Settlers, Black & White, Dwarf Fortress.
+Below are two documents: the **design** (what the game contains) and the **roadmap** (stages and build order). Some parts are still in Ukrainian; answer in **English**. In-game text will be Ukrainian.
 
-**Контекст кола:** у документи вже зведено ідеї Gemini та ChatGPT з попереднього кола (розд. 4.7, 5.7, 7.6, 8а.8, рівні симуляції, розд. 14 «Відхилено»). **Не повторюй їх**, а розвивай, критикуй і доповнюй. Не пиши довгих текстів у чаті: усе тільки у файлі.
+**Context of this round:** ideas from rounds 1-3 are already merged (GAME_DESIGN sections 4.7, 5.7, 7.6, 8a.8, 14, 15). Section 15 holds accepted gaps, balance defaults and performance rules; section 15.5 lists rejected ideas. **Do not repeat them.** Extend, challenge, and find new holes. Do not reopen decisions the author already made (no restrictions on pairs, humans only at first, no multiplayer).
 
-Нижче два документи: **дизайн** (що буде в грі) і **план етапів**. Це чернетка, ми її поступово доповнюємо.
+## What we need from you
+1. **New ideas** not yet in the documents. For each: 1-3 sentences and the section/stage it belongs to.
+2. **Holes and contradictions** in the design, especially in the build order and numbers.
+3. **Cheap performance solutions** for 5000+ units, huge maps, genealogy, pathfinding, faith, weather.
+4. **Balance:** review the numbers in GAME_DESIGN 15.3 with a quick simulation or reasoning (population growth from 2 people, food, faith income). Say which numbers break.
+5. **Detailed specs** of stages that do not have a brief yet (see `stages/`): stage 1, 2, 2b, 3a, 4, 5, 7. Use the structure: player view, rules and numbers, JSON data, simulation, performance, steps, how to check.
+6. **Answers to open questions** in GAME_DESIGN section 13 that are still open.
 
-## Що від тебе потрібно
-Відповідай **українською, простими реченнями, без води**. Не переписуй документ повністю. Дай **доповнення**:
-1. **Нові ідеї** (механіки, події, будівлі, професії, ресурси, істоти, режими), яких немає в документі. Для кожної: 1–3 речення і до якого розділу/етапу вона належить.
-2. **Дірки й суперечності** в дизайні: що не продумано, що не стикується.
-3. **Дешеві рішення для продуктивності**, особливо для: віри/молитов, погоди й пір року, їжі й ферм, родоводу, пошуку шляху на великій карті, 5000+ юнітів.
-4. **Баланс і числа**: розумні стартові значення (тривалість доби, пори, норми їжі, народжуваність, ціни сил Бога).
-5. **Порядок етапів**: що б ти переставив, розбив або об'єднав і чому.
-6. **Відповіді на відкриті питання** (розд. 13 дизайну) із коротким поясненням.
-7. Якщо хочеш, **розпиши детально один-два етапи** за структурою: як це виглядає, правила й числа, дані (JSON), симуляція, продуктивність, кроки, як перевірити.
+## Answer format
+Markdown file. Headings: `## New ideas`, `## Holes`, `## Performance`, `## Balance`, `## Build order`, `## Answers`, `## Detail: Stage N`.
+Short sentences, no filler.
 
-## Формат відповіді
-Окремий файл `ANSWER_<модель>_round<N>.md` (не текст у чаті). Markdown. Заголовки: `## Нові ідеї`, `## Дірки`, `## Продуктивність`, `## Баланс`, `## Порядок етапів`, `## Відповіді на питання`, `## Детально: Етап N`.
-Не повторюй те, що вже є. Якщо не згоден з чимось, скажи прямо й дай альтернативу.
-
-## Обмеження, які не можна ламати
-- Люди живуть самі, гравець має мінімальний вплив (віра, знаки, катаклізми).
-- Тисячі юнітів: дані в масивах, оновлення порціями, агреговані лічильники замість розрахунку на кожну людину.
-- Баланс і контент у JSON (оновлюється без нового APK), код змінюється рідко.
-- Без зайвих бібліотек, малювання через `Canvas`.
+## Constraints that must hold
+- People live on their own; the player has minimal influence (faith, signs, cataclysms).
+- Thousands of units: arrays, sliced updates, aggregated counters instead of per-person math.
+- Balance and content in validated JSON (updates without a new APK); code changes rarely.
+- No extra libraries, drawing through `Canvas`.
 
 ---
 
-# ЧАСТИНА 1. ДИЗАЙН-ДОКУМЕНТ
+# PART 1. DESIGN DOCUMENT
 
 # GodHand: великий дизайн-документ
 
@@ -642,10 +639,10 @@
 
 ## 13. Відкриті питання (потрібні рішення автора)
 
-1. Скільки **рас** потрібно: лише люди чи ще ельфи, дварфи, орки як гравці-фракції? (За замовчуванням: спочатку лише люди, раси пізніше.)
-2. Чи потрібні **кілька людських королівств** одночасно, які воюють між собою? (За замовчуванням: так, з етапу 14.)
+1. Скільки **рас** потрібно? (Вирішено: лише люди; монстри окремі фракції; після етапу 16 максимум одна нова раса для перевірки архітектури.)
+2. Чи потрібні **кілька людських королівств** одночасно, які воюють між собою? (Вирішено: так, але з етапу 16; етап 15 це кілька поселень під одним королем.)
 3. ~~Віра як ресурс~~: вирішено, див. розд. 8. Є режим «Пісочниця» з безкоштовними силами.
-4. Чи потрібен мультиплеєр/хмарні збереження? (За замовчуванням: ні.)
+4. Чи потрібен мультиплеєр/хмарні збереження? (Вирішено: ні. Локальні слоти збережень, експорт seed і JSON-пресетів.)
 
 💡 Ідеї:
 - (дописуй тут)
@@ -668,7 +665,87 @@
 
 ---
 
-# ЧАСТИНА 2. ПЛАН ЕТАПІВ
+## 15. Round 3 decisions (written in English by project rule; in-game text stays Ukrainian)
+
+Sources: answers of GPT-6 and Gemini (round 3, see `answers/`). Accepted, adapted or rejected below. Everything here **overrides** older numbers in this file.
+
+### 15.1 Design gaps fixed
+| Gap | Decision |
+|---|---|
+| Tile layers do not fit two `ByteArray`s | Separate dense layers: `ground`, `object` (tree/rock/ore), `road`, `building id` (Short). Rare data (fire marks, snow depth, signs) lives in per-chunk sparse lists. Snow/wet/season are **per climate cell**, not per tile. |
+| Memory on huge maps | 2048x2048 = 4.19M tiles; each dense byte layer costs ~4 MB. Budget table per map size is written in stage 1 brief; rare layers are allocated lazily; the "Huge" size is opt-in. |
+| Housing capacity undefined | `housingSlots` per building. A slot is reserved for the whole pregnancy. New pregnancy is not planned if the birth would overflow housing. Adult children take a free slot or move to a new house. |
+| Gather/haul double-booking | Every resource target and stockpile slot is **reserved** by the first worker. Tasks have a timeout and cancel condition. Storage has capacity. |
+| Civilians vs 6 combat stats | Civilians use only HP, stamina and work skills. The six combat stats apply to soldiers and heroes (or when equipment is worn). |
+| Planner can deadlock | Every planner task has: reason, deadline, reserved resources, cancel condition. A debug panel shows "why is nothing being built". |
+| Early water | Water is not a carried good at the start: source availability within settlement radius. Wells, cisterns and irrigation come later. |
+| Faith farming via panic | `panicBonus` is capped (0.5). Player-caused crises give no full panic bonus and lower later trust. Short prayer fatigue after a crisis. |
+| Saves and LOD too late | Minimal save/load arrives in stage 3, LOD foundations in stages 1 and 3 (see ROADMAP "Build order"). Every stage adds a benchmark and keeps the save format versioned. |
+| "Everything in JSON" is too optimistic | JSON describes parameters, recipes and conditions of **known types** only. Unknown condition/effect/goal types are rejected by validation. New behavior still needs an APK. |
+| Dying prominent people | Death of a hero or prophet gives a settlement-level shock: panic spike or trust crisis depending on circumstances. |
+| Road congestion | No queues. Each road tile has a throughput value; overload only **slows** carriers (speed multiplier), never blocks them. |
+| Small founder population | Handled through inflow of voluntary migrants and refugees (see 15.2) and normal growth. No extra rules are added. |
+
+### 15.2 Accepted new ideas
+- **Bridges and fords** (stage 1/6): rivers have narrow points; bridge costs wood or stone, limited cart width, can be destroyed by flood or siege.
+- **Salt** (stage 10): coastal or salt lake resource for salting fish and meat; economic edge for coastal settlements.
+- **Smokehouse and drying rack** (stage 4a): turn perishable food into long-term stock, cost fuel and worker time.
+- **Repair and decay** (stage 5/18): buildings lose durability (age, frost, fire, fights), lose efficiency first, then become ruins. Repair costs small base resources.
+- **Firebreaks and watchtowers** (stage 3a/14b): cleared vegetation around districts lowers wildfire spread.
+- **Sanitation zones** (stage 14b/18): wells away from waste and dirty production; bad placement raises disease risk.
+- **Judge and mediator** (stage 9/15): rulings on theft, debts and clan conflicts affect trust in the ruler.
+- **Refugees and migrants** (stage 16/17a): after famine or a destroyed city small groups arrive; adds workers, temporarily strains food and housing.
+- **Archaeologist and old maps** (stage 11/19, optional): ruins may give a blueprint fragment (one random tech or cheaper recipe). Never required for progress.
+- **Settlement specialization inside a kingdom** (stage 15): granary, mining hub, port; the capital balances surplus and shortage with simple trade routes.
+- **Seasonal game migration** (stage 4a, Gemini): game spreads in summer and gathers near southern slopes or settlement fires in winter.
+- **Scars and tattoos** (stage 8b, Gemini): survivors of attacks or famine get visible marks and bonuses to morale or family prestige.
+- **Nomad traders** (stage 16, Gemini): small caravans without a home city trade rare goods and seeds for food.
+
+### 15.3 Balance defaults (starting values for tests, not final)
+Chosen from GPT's table. Gemini proposed a 3-minute day, rejected: generations would take hours. Day length is configurable via a calendar slider.
+
+| Parameter | Value |
+|---|---|
+| Game day | 8 s at x1 (about 1.6 s at x5) |
+| Season | 7 days; year = 28 days = 224 s at x1 (45 s at x5) |
+| Adulthood | 3 game years; starting couple is created adult (3.5-4 years) |
+| Old age | from 9 years, gradual loss of work ability; average lifespan 12-14 years |
+| Pregnancy | 0.2 year (5-6 days); birth interval about 0.5-0.6 year; 5-7 children per life if conditions are good |
+| Food | adult 1 ration/day, child 0.5, pregnancy +0.2; starting stock 20 rations |
+| Planning threshold | new pregnancy needs food >= 14 days of demand and mother health >= 50/100 |
+| Berries | 3 rations per bush, regrow in 5-7 days |
+| Field 4x4 tiles | ~48 rations per normal harvest (yield factor 0.5-1.5) |
+| Spoilage per day | berries/fresh fish 2%, fresh meat 1.5%, bread 0.2%, grain/dried/smoked 0.05% |
+
+Faith income (per settlement, once per game day, fixed-point integers for determinism):
+`pointsPerDay = 0.7 * sqrt(population) * (avgFaith / 70) * (1 + min(templeBonus, 1.0)) * (1 + min(panicBonus, 0.5))`
+(about 7 points/day for 100 people at faith 70, about 22 for 1000.)
+
+God power prices (start values): small sign / prophet dream 5, heal one person 12, bless a house or field 25, create a tree 6, rain on one climate cell 90, +25% crop on one field 45, reveal ore vein 180, create a normal lair 140, small meteor 220, big cataclysm 350-600.
+Mass effects: `baseCost + affectedArea * areaCost`, with a maximum area per tap. This replaces Gemini's cheaper table (heal 10, bless harvest 30, meteor 100).
+
+### 15.4 Performance rules added
+- One world calendar (day, season, year); weather per **climate cell** (8x8 chunks), updated every 3-6 game hours; season color by palette / `ColorMatrixColorFilter` at draw time, never by rebuilding bitmaps.
+- Faith: `faithSum`, `faithCount` updated only on birth, death, conversion or event; no prayer lists; panic is a decaying settlement counter.
+- Food: one record per field; stock as batches (max 16 per storage and type, merge equal spoilage days); livestock as groups with a few visible representatives.
+- Genealogy: dense arrays `fatherId[]`, `motherId[]`, `birthDay[]`, `deathDay[]`, `sex[]`, `nameIndex[]`; permanent id is not the array index (`id -> recordIndex` table); children found via append-only edge list or index only when a tree is opened; biography keeps the last 8 ordinary events plus a list of important ones.
+- Pathfinding: two levels (tiles in a chunk, graph of neighbouring chunks); flow field cache for shared goals (storage, gate, market, lair), recomputed only when passability or goal changes; `navDirty` per chunk; A* in slices with a node limit per tick and a reused binary heap. Gemini's per-chunk distance field is covered by the flow field cache.
+- AI buckets: 16 groups updated in turn, each person thinks every 0.5-2 s; sleeping/idle/safe-far people use a compact state and wake on crisis, fight, job change or camera approach.
+- Hot loop: no `String`, `Pair`, `data class` or temporary lists; names are indices into the content table.
+- Per-frame budgets for movement, AI, navigation, events and drawing; unfinished queues continue next frame.
+- Benchmarks: 5000 people idle; 5000 people + 2000 monsters; mass fight; 1000 simultaneous carriers; 2048x2048 map with few active objects. Measure p95 frame time, not only average FPS.
+
+### 15.5 Rejected or deferred in round 3
+| Idea | Decision | Reason |
+|---|---|---|
+| Ban on certain pairs (GPT) | Rejected by the author | No pair restrictions in the rules; not discussed separately in the docs. |
+| Genealogy "color bitmasks" for branch search (Gemini) | Deferred | Premature; index edges are enough until profiling shows otherwise. |
+| Merge stage 4 and 5 (Gemini) | Kept separate | Stage 4 ends with a simple consumer (builders use stock) to give visual feedback; stages ship back to back. |
+| 3-minute day (Gemini) | Rejected | Too slow for generations. |
+
+---
+
+# PART 2. ROADMAP
 
 # GodHand: план реалізації по етапах
 
@@ -697,7 +774,42 @@
 
 ---
 
-## Карта шляху
+## Build order (round 3, English)
+
+Stage numbers are stable labels; **the build order differs from numeric order**. Adopted from GPT-6 round 3 review.
+
+| # | Stage | Note |
+|---|---|---|
+| 1 | Big map and resources | + minimal navigation graph (chunk graph), memory budget test, layers split (see GAME_DESIGN 15.1) |
+| 2 | New world screen | presets |
+| 3 | 2b Worlds and conditions | conditions as JSON presets |
+| 4 | Stage 3: two people | + fixed simulation step, AI buckets, **minimal save/load**, simple needs |
+| 5 | 3a Day/night, seasons, weather | before food; weather limited to 3-4 types at first |
+| 6 | Stage 4: gathering and storage | + resource reservation, storage capacity |
+| 7 | Stage 5: construction and planner | 3-4 building types first; planner tasks need reason/deadline/cancel; "why not built" panel |
+| 8 | 4a Food, fields, livestock | split in sub-steps (see stages/04a-food.md) |
+| 9 | Stage 7: families and children | basic families right after housing; full genealogy UI later |
+| 10 | Stage 6: roads | flow fields for shared goals; needed before big settlements |
+| 11 | Stage 8: person card and family tree | UI step |
+| 12 | 8b Traits, desires, relations | |
+| 13 | Stage 9, 10, 11 | classes, mines, technologies |
+| 14 | Stage 12, 13 | monsters, defense; **group simulation of far fights is added here** |
+| 15 | Stage 14 heroes, 15 several settlements | |
+| 16 | 14b Districts, services, budget | **after** stage 15 (needs several settlements under one rule) |
+| 17 | Stage 16 other kingdoms | stage 15 and 16 are not merged |
+| 18 | Stage 17, 17a, 17b | faith, events, storyteller |
+| 19 | Stage 18 survival, 18b LOD finalization | LOD groundwork already exists since stages 1 and 3 |
+| 20 | Stage 19 save migration, chronicle, minimap; Stage 20 polish | save migration, not first save |
+
+**Cross-cutting rules for every stage:**
+1. Add a short benchmark (p95 frame time) and keep the targets from GAME_DESIGN 15.4.
+2. Keep the save format versioned; a new field must not break old saves.
+3. JSON content is validated: unknown condition/effect/goal types are rejected.
+4. All repository documents are written in English; in-game text is Ukrainian.
+
+---
+
+## Stage index (numeric order)
 
 | № | Етап | Що з'являється |
 |---|---|---|
@@ -743,6 +855,7 @@
 - **1d. Дерева і камінь.** Об'єкти на тайлах: дерева (густота за біомом), валуни. Малюються поверх землі (Y-сортування). Старий метеорит палить дерева й руйнує камені.
 - **1e. Руди.** Жили руд (мідь, олово, залізо, вугілля, золото) в горах. Поки видимі й нічого не роблять, лише лежать на карті. Опис у `resources.json` (контент-пакет).
 - **1f. Прохідність.** Юніти не ходять по воді й горах; простий лічильник проходимості тайла, юніти обходять перешкоди (поки просте відштовхування).
+- **1h. Навігація й пам'ять.** Мінімальний граф чанків для шляхів, `navDirty` на чанк, тест пам'яті (бюджет шарів на розмір карти, див. GAME_DESIGN 15.1). Шари тайла розділені (земля, об'єкт, дорога, будівля).
 - **1g. Перенести існуючий бій на нову карту.** Доми й армії ставляться на землю. Сітка пошуку цілей підлаштована під новий розмір.
 
 **Готово, коли:**
@@ -794,6 +907,8 @@
 
 ## Етап 3. Двоє людей і побут ⬜
 
+Детальний бриф: [stages/03-two-people.md](stages/03-two-people.md). Додатково: фіксований крок симуляції, AI-кошики (16 груп), **мінімальне збереження/завантаження**.
+
 **Мета:** з будинку виходять чоловік і жінка, живуть самі.
 - Новий тип `Person` (SoA): стать, вік, ім'я, вічний id, настрій.
 - Потреби: їжа, сон. Голод призводить до пошуку їжі (ягоди, дичина), без неї людина слабне.
@@ -840,6 +955,8 @@
 ---
 
 ## Етап 4а. Їжа: полювання, посіви, худоба ⬜
+
+Детальний бриф: [stages/04a-food.md](stages/04a-food.md).
 
 **Мета:** їжа росте від ягід до ферм.
 - Види їжі, лічильник запасу, споживання агрегатно.
@@ -1083,7 +1200,7 @@
 **Мета:** у гравця з'являється роль і очки.
 - Віра 0–100% у кожної людини (`byte`), змінюється **лише подіями**.
 - Агреговані лічильники поселення (`faithSum`, `panic`, `templeBoost`) і **рідкий тик** очок віри (формула в GAME_DESIGN 8.2).
-- Паніка під час кризи й падіння довіри після неї.
+- Паніка під час кризи й падіння довіри після неї. Бонус паніки обмежений (0.5), штучні кризи не дають повної паніки (GAME_DESIGN 15.1, 15.3).
 - Храм і жрець додають віру.
 - Панель сил: благословення (зцілення, дощ, урожай), катаклізми (метеорит ✅, ураган, землетрус, вулкан, повінь, мор), створення (дерево, гора, вода, люди, монстри). Усе коштує очки.
 - Режими: «Пісочниця» (безкоштовно), «Тихий бог» (без втручання).
@@ -1155,6 +1272,8 @@
 
 ## Етап 19. Збереження, літопис, мінікарта ⬜
 
+_Базове збереження вже є з етапу 3. Тут: міграція версій, літопис, мінікарта, експорт seed і JSON-пресетів (локальні слоти, без мережі)._
+
 - Збереження/завантаження світу (бінарний знімок).
 - Літопис подій і підсумок історії.
 - Мінікарта, фільтри, швидкість часу, налаштування.
@@ -1188,9 +1307,9 @@
 
 ---
 
-# КІНЕЦЬ БРИФУ: нагадування
+# END OF BRIEF: reminder
 
-**Відповідь віддай окремим завантажуваним файлом `ANSWER_<модель>_round<N>.md` (наприклад `ANSWER_Gemini_round3.md`), а не текстом у чаті.**
-Першим рядком файлу: `Модель: <назва> · Коло: 3`.
-Структура: `## Нові ідеї`, `## Дірки`, `## Продуктивність`, `## Баланс`, `## Порядок етапів`, `## Відповіді на питання`, `## Детально: Етап N`.
-Українською, простими реченнями, без води. Не повторюй те, що вже є в документах.
+**Deliver your answer as a separate downloadable file `ANSWER_<model>_round4.md` (for example `ANSWER_Gemini_round4.md`), not as chat text.**
+First line of the file: `Model: <name> · Round: 4`.
+Headings: `## New ideas`, `## Holes`, `## Performance`, `## Balance`, `## Build order`, `## Answers`, `## Detail: Stage N`.
+English, short sentences, no filler. Do not repeat what is already in the documents.

@@ -1,6 +1,6 @@
-# КІНЕЦЬ БРИФУ: нагадування
+# END OF BRIEF: reminder
 
-**Відповідь віддай окремим завантажуваним файлом `ANSWER_<модель>_round<N>.md` (наприклад `ANSWER_Gemini_round__ROUND__.md`), а не текстом у чаті.**
-Першим рядком файлу: `Модель: <назва> · Коло: __ROUND__`.
-Структура: `## Нові ідеї`, `## Дірки`, `## Продуктивність`, `## Баланс`, `## Порядок етапів`, `## Відповіді на питання`, `## Детально: Етап N`.
-Українською, простими реченнями, без води. Не повторюй те, що вже є в документах.
+**Deliver your answer as a separate downloadable file `ANSWER_<model>_round__ROUND__.md` (for example `ANSWER_Gemini_round__ROUND__.md`), not as chat text.**
+First line of the file: `Model: <name> · Round: __ROUND__`.
+Headings: `## New ideas`, `## Holes`, `## Performance`, `## Balance`, `## Build order`, `## Answers`, `## Detail: Stage N`.
+English, short sentences, no filler. Do not repeat what is already in the documents.

@@ -603,10 +603,10 @@
 
 ## 13. Відкриті питання (потрібні рішення автора)
 
-1. Скільки **рас** потрібно: лише люди чи ще ельфи, дварфи, орки як гравці-фракції? (За замовчуванням: спочатку лише люди, раси пізніше.)
-2. Чи потрібні **кілька людських королівств** одночасно, які воюють між собою? (За замовчуванням: так, з етапу 14.)
+1. Скільки **рас** потрібно? (Вирішено: лише люди; монстри окремі фракції; після етапу 16 максимум одна нова раса для перевірки архітектури.)
+2. Чи потрібні **кілька людських королівств** одночасно, які воюють між собою? (Вирішено: так, але з етапу 16; етап 15 це кілька поселень під одним королем.)
 3. ~~Віра як ресурс~~: вирішено, див. розд. 8. Є режим «Пісочниця» з безкоштовними силами.
-4. Чи потрібен мультиплеєр/хмарні збереження? (За замовчуванням: ні.)
+4. Чи потрібен мультиплеєр/хмарні збереження? (Вирішено: ні. Локальні слоти збережень, експорт seed і JSON-пресетів.)
 
 💡 Ідеї:
 - (дописуй тут)
@@ -626,3 +626,83 @@
 | Повна динамічна екологія (клімат змінюється від вирубки) | 💭 | Берем простий варіант: вирубка зменшує ліс і дичину, шахти вичерпуються. |
 | Різні раси як гравці | Відкладено до етапів після 16 | Потрібна база людей. Див. відкриті питання. |
 | Total War-подібна схема армій (роти, полки, легіони) | Спрощено до загонів з командиром | Достатньо для тисяч юнітів. |
+
+---
+
+## 15. Round 3 decisions (written in English by project rule; in-game text stays Ukrainian)
+
+Sources: answers of GPT-6 and Gemini (round 3, see `answers/`). Accepted, adapted or rejected below. Everything here **overrides** older numbers in this file.
+
+### 15.1 Design gaps fixed
+| Gap | Decision |
+|---|---|
+| Tile layers do not fit two `ByteArray`s | Separate dense layers: `ground`, `object` (tree/rock/ore), `road`, `building id` (Short). Rare data (fire marks, snow depth, signs) lives in per-chunk sparse lists. Snow/wet/season are **per climate cell**, not per tile. |
+| Memory on huge maps | 2048x2048 = 4.19M tiles; each dense byte layer costs ~4 MB. Budget table per map size is written in stage 1 brief; rare layers are allocated lazily; the "Huge" size is opt-in. |
+| Housing capacity undefined | `housingSlots` per building. A slot is reserved for the whole pregnancy. New pregnancy is not planned if the birth would overflow housing. Adult children take a free slot or move to a new house. |
+| Gather/haul double-booking | Every resource target and stockpile slot is **reserved** by the first worker. Tasks have a timeout and cancel condition. Storage has capacity. |
+| Civilians vs 6 combat stats | Civilians use only HP, stamina and work skills. The six combat stats apply to soldiers and heroes (or when equipment is worn). |
+| Planner can deadlock | Every planner task has: reason, deadline, reserved resources, cancel condition. A debug panel shows "why is nothing being built". |
+| Early water | Water is not a carried good at the start: source availability within settlement radius. Wells, cisterns and irrigation come later. |
+| Faith farming via panic | `panicBonus` is capped (0.5). Player-caused crises give no full panic bonus and lower later trust. Short prayer fatigue after a crisis. |
+| Saves and LOD too late | Minimal save/load arrives in stage 3, LOD foundations in stages 1 and 3 (see ROADMAP "Build order"). Every stage adds a benchmark and keeps the save format versioned. |
+| "Everything in JSON" is too optimistic | JSON describes parameters, recipes and conditions of **known types** only. Unknown condition/effect/goal types are rejected by validation. New behavior still needs an APK. |
+| Dying prominent people | Death of a hero or prophet gives a settlement-level shock: panic spike or trust crisis depending on circumstances. |
+| Road congestion | No queues. Each road tile has a throughput value; overload only **slows** carriers (speed multiplier), never blocks them. |
+| Small founder population | Handled through inflow of voluntary migrants and refugees (see 15.2) and normal growth. No extra rules are added. |
+
+### 15.2 Accepted new ideas
+- **Bridges and fords** (stage 1/6): rivers have narrow points; bridge costs wood or stone, limited cart width, can be destroyed by flood or siege.
+- **Salt** (stage 10): coastal or salt lake resource for salting fish and meat; economic edge for coastal settlements.
+- **Smokehouse and drying rack** (stage 4a): turn perishable food into long-term stock, cost fuel and worker time.
+- **Repair and decay** (stage 5/18): buildings lose durability (age, frost, fire, fights), lose efficiency first, then become ruins. Repair costs small base resources.
+- **Firebreaks and watchtowers** (stage 3a/14b): cleared vegetation around districts lowers wildfire spread.
+- **Sanitation zones** (stage 14b/18): wells away from waste and dirty production; bad placement raises disease risk.
+- **Judge and mediator** (stage 9/15): rulings on theft, debts and clan conflicts affect trust in the ruler.
+- **Refugees and migrants** (stage 16/17a): after famine or a destroyed city small groups arrive; adds workers, temporarily strains food and housing.
+- **Archaeologist and old maps** (stage 11/19, optional): ruins may give a blueprint fragment (one random tech or cheaper recipe). Never required for progress.
+- **Settlement specialization inside a kingdom** (stage 15): granary, mining hub, port; the capital balances surplus and shortage with simple trade routes.
+- **Seasonal game migration** (stage 4a, Gemini): game spreads in summer and gathers near southern slopes or settlement fires in winter.
+- **Scars and tattoos** (stage 8b, Gemini): survivors of attacks or famine get visible marks and bonuses to morale or family prestige.
+- **Nomad traders** (stage 16, Gemini): small caravans without a home city trade rare goods and seeds for food.
+
+### 15.3 Balance defaults (starting values for tests, not final)
+Chosen from GPT's table. Gemini proposed a 3-minute day, rejected: generations would take hours. Day length is configurable via a calendar slider.
+
+| Parameter | Value |
+|---|---|
+| Game day | 8 s at x1 (about 1.6 s at x5) |
+| Season | 7 days; year = 28 days = 224 s at x1 (45 s at x5) |
+| Adulthood | 3 game years; starting couple is created adult (3.5-4 years) |
+| Old age | from 9 years, gradual loss of work ability; average lifespan 12-14 years |
+| Pregnancy | 0.2 year (5-6 days); birth interval about 0.5-0.6 year; 5-7 children per life if conditions are good |
+| Food | adult 1 ration/day, child 0.5, pregnancy +0.2; starting stock 20 rations |
+| Planning threshold | new pregnancy needs food >= 14 days of demand and mother health >= 50/100 |
+| Berries | 3 rations per bush, regrow in 5-7 days |
+| Field 4x4 tiles | ~48 rations per normal harvest (yield factor 0.5-1.5) |
+| Spoilage per day | berries/fresh fish 2%, fresh meat 1.5%, bread 0.2%, grain/dried/smoked 0.05% |
+
+Faith income (per settlement, once per game day, fixed-point integers for determinism):
+`pointsPerDay = 0.7 * sqrt(population) * (avgFaith / 70) * (1 + min(templeBonus, 1.0)) * (1 + min(panicBonus, 0.5))`
+(about 7 points/day for 100 people at faith 70, about 22 for 1000.)
+
+God power prices (start values): small sign / prophet dream 5, heal one person 12, bless a house or field 25, create a tree 6, rain on one climate cell 90, +25% crop on one field 45, reveal ore vein 180, create a normal lair 140, small meteor 220, big cataclysm 350-600.
+Mass effects: `baseCost + affectedArea * areaCost`, with a maximum area per tap. This replaces Gemini's cheaper table (heal 10, bless harvest 30, meteor 100).
+
+### 15.4 Performance rules added
+- One world calendar (day, season, year); weather per **climate cell** (8x8 chunks), updated every 3-6 game hours; season color by palette / `ColorMatrixColorFilter` at draw time, never by rebuilding bitmaps.
+- Faith: `faithSum`, `faithCount` updated only on birth, death, conversion or event; no prayer lists; panic is a decaying settlement counter.
+- Food: one record per field; stock as batches (max 16 per storage and type, merge equal spoilage days); livestock as groups with a few visible representatives.
+- Genealogy: dense arrays `fatherId[]`, `motherId[]`, `birthDay[]`, `deathDay[]`, `sex[]`, `nameIndex[]`; permanent id is not the array index (`id -> recordIndex` table); children found via append-only edge list or index only when a tree is opened; biography keeps the last 8 ordinary events plus a list of important ones.
+- Pathfinding: two levels (tiles in a chunk, graph of neighbouring chunks); flow field cache for shared goals (storage, gate, market, lair), recomputed only when passability or goal changes; `navDirty` per chunk; A* in slices with a node limit per tick and a reused binary heap. Gemini's per-chunk distance field is covered by the flow field cache.
+- AI buckets: 16 groups updated in turn, each person thinks every 0.5-2 s; sleeping/idle/safe-far people use a compact state and wake on crisis, fight, job change or camera approach.
+- Hot loop: no `String`, `Pair`, `data class` or temporary lists; names are indices into the content table.
+- Per-frame budgets for movement, AI, navigation, events and drawing; unfinished queues continue next frame.
+- Benchmarks: 5000 people idle; 5000 people + 2000 monsters; mass fight; 1000 simultaneous carriers; 2048x2048 map with few active objects. Measure p95 frame time, not only average FPS.
+
+### 15.5 Rejected or deferred in round 3
+| Idea | Decision | Reason |
+|---|---|---|
+| Ban on certain pairs (GPT) | Rejected by the author | No pair restrictions in the rules; not discussed separately in the docs. |
+| Genealogy "color bitmasks" for branch search (Gemini) | Deferred | Premature; index edges are enough until profiling shows otherwise. |
+| Merge stage 4 and 5 (Gemini) | Kept separate | Stage 4 ends with a simple consumer (builders use stock) to give visual feedback; stages ship back to back. |
+| 3-minute day (Gemini) | Rejected | Too slow for generations. |
