@@ -29,6 +29,7 @@ class GameView(context: Context, private val updater: Updater, private val onExi
     private var running = false
     private var fps = 60f
     private var inMenu = true
+    var crash: String? = null // текст краша з минулого запуску
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pixelPaint = Paint().apply { isFilterBitmap = false; isAntiAlias = false; isDither = false }
@@ -116,6 +117,10 @@ class GameView(context: Context, private val updater: Updater, private val onExi
     // ================= ввід =================
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (crash != null) {
+            if (e.actionMasked == MotionEvent.ACTION_UP) crash = null
+            return true
+        }
         if (inMenu) {
             if (e.actionMasked == MotionEvent.ACTION_UP) menuTap(e.x, e.y)
             return true
@@ -204,6 +209,17 @@ class GameView(context: Context, private val updater: Updater, private val onExi
 
     override fun onDraw(c: Canvas) {
         c.drawColor(Color.rgb(30, 70, 120))
+        val cr = crash
+        if (cr != null) {
+            paint.style = Paint.Style.FILL
+            paint.textAlign = Paint.Align.LEFT
+            paint.textSize = 24f
+            paint.color = Color.WHITE
+            c.drawText("Минулого разу гра впала. Торкнись екрана, щоб продовжити. Помилка:", 20f, 40f, paint)
+            var y = 76f
+            for (line in cr.lineSequence().take(18)) { c.drawText(line.take(110), 20f, y, paint); y += 30f }
+            return
+        }
         if (inMenu) { drawMenu(c); return }
         c.save()
         c.translate(width / 2f, height / 2f)
