@@ -8,5 +8,7 @@ echo; echo "---"; echo; echo "# ЧАСТИНА 1. ДИЗАЙН-ДОКУМЕНТ"
 cat GAME_DESIGN.md
 echo; echo "---"; echo; echo "# ЧАСТИНА 2. ПЛАН ЕТАПІВ"; echo
 cat ROADMAP.md
+echo; echo "---"; echo
+cat brief_footer.md
 } > BRIEF.md
 echo "BRIEF.md готовий ($(wc -c < BRIEF.md) байт)"
