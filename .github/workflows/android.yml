@@ -1,8 +1,13 @@
 name: Android APK
 on:
   push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  pull_request:
     paths: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -12,9 +17,18 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
-      - run: gradle assembleDebug
+      # Номер збірки = versionCode. Апдейтер порівнює його з тегом android-vN.
+      - run: gradle assembleRelease -PversionCode=${{ github.run_number }}
         working-directory: android
       - uses: actions/upload-artifact@v4
         with:
-          name: godhand-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: godhand-apk
+          path: android/app/build/outputs/apk/release/*.apk
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk GodHand.apk
+          gh release create "android-v${{ github.run_number }}" GodHand.apk \
+            --title "Android v${{ github.run_number }}" --notes "Автозбірка Android-версії"

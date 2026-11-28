@@ -12,7 +12,7 @@ import android.view.View
 
 enum class Tool(val label: String) { BLUE("Дім синіх"), RED("Дім червоних"), METEOR("Метеорит") }
 
-class GameView(context: Context) : View(context), Choreographer.FrameCallback {
+class GameView(context: Context, private val updater: Updater) : View(context), Choreographer.FrameCallback {
     private val world = World()
     private var tool = Tool.BLUE
     private var camX = WORLD_W / 2
@@ -25,6 +25,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     private val red = Color.rgb(220, 70, 70)
     private val buttons = Tool.values().map { RectF() }
     private val clearBtn = RectF()
+    private val updateBtn = RectF()
 
     private val scaler = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(d: ScaleGestureDetector): Boolean {
@@ -79,6 +80,10 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
     private fun tap(sx: Float, sy: Float) {
         if (clearBtn.contains(sx, sy)) { world.clear(); return }
+        if (updateBtn.contains(sx, sy)) {
+            if (updater.state == UpdateState.READY) updater.install() else updater.check()
+            return
+        }
         buttons.forEachIndexed { i, r -> if (r.contains(sx, sy)) { tool = Tool.values()[i]; return } }
         val wx = toWorldX(sx)
         val wy = toWorldY(sy)
@@ -137,5 +142,33 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         c.drawText("Очистити", clearBtn.centerX(), clearBtn.centerY() + 10f, paint)
         paint.textAlign = Paint.Align.LEFT
         c.drawText("Юніти: ${world.units.size}", 20f, 44f, paint)
+        drawUpdater(c)
+    }
+
+    private fun drawUpdater(c: Canvas) {
+        updateBtn.set(width - 236f, 16f, width - 16f, 86f)
+        paint.color = Color.argb(200, 30, 30, 40)
+        c.drawRoundRect(updateBtn, 16f, 16f, paint)
+        paint.color = Color.WHITE
+        paint.textAlign = Paint.Align.CENTER
+        paint.textSize = 28f
+        c.drawText("Оновити (v${BuildConfig.VERSION_CODE})", updateBtn.centerX(), updateBtn.centerY() + 10f, paint)
+        val text = when (updater.state) {
+            UpdateState.CHECKING -> "Перевірка оновлень…"
+            UpdateState.DOWNLOADING -> "Завантаження v${updater.newVersion}: ${(updater.progress * 100).toInt()}%"
+            UpdateState.READY -> "Оновлення v${updater.newVersion} готове. Натисни «Оновити»"
+            UpdateState.UP_TO_DATE -> "Остання версія"
+            UpdateState.ERROR -> "Помилка оновлення: ${updater.message}"
+            else -> return
+        }
+        paint.textSize = 26f
+        c.drawText(text, width / 2f, 40f, paint)
+        if (updater.state == UpdateState.DOWNLOADING) {
+            val l = width / 2f - 250f
+            paint.color = Color.argb(180, 0, 0, 0)
+            c.drawRoundRect(l, 54f, l + 500f, 74f, 10f, 10f, paint)
+            paint.color = Color.rgb(240, 200, 80)
+            c.drawRoundRect(l, 54f, l + 500f * updater.progress, 74f, 10f, 10f, paint)
+        }
     }
 }

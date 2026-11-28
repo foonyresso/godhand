@@ -11,12 +11,35 @@ android {
         applicationId = "com.godhand.android"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1"
+        // CI передає номер збірки: -PversionCode=N. Локально завжди 1.
+        val code = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
+        versionCode = code
+        versionName = "0.$code"
+    }
+    buildFeatures { buildConfig = true }
+
+    // Один і той самий ключ для кожної збірки, інакше Android не поставить оновлення поверх.
+    // Свій ключ можна підставити через змінні середовища (GitHub Secrets).
+    signingConfigs {
+        create("release") {
+            storeFile = file(System.getenv("KEYSTORE_FILE") ?: "godhand-release.jks")
+            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "godhand123"
+            keyAlias = System.getenv("KEY_ALIAS") ?: "godhand"
+            keyPassword = System.getenv("KEY_PASSWORD") ?: "godhand123"
+        }
+    }
+    buildTypes {
+        // debug теж підписуємо release-ключем, щоб дебаг-APK оновлювався тим самим шляхом
+        getByName("debug") { signingConfig = signingConfigs.getByName("release") }
+        getByName("release") { signingConfig = signingConfigs.getByName("release") }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+}
+
+dependencies {
+    implementation("androidx.core:core:1.13.1")
 }
