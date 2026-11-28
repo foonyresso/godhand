@@ -25,7 +25,42 @@
 
 ---
 
-## Карта шляху
+## Build order (round 3, English)
+
+Stage numbers are stable labels; **the build order differs from numeric order**. Adopted from GPT-6 round 3 review.
+
+| # | Stage | Note |
+|---|---|---|
+| 1 | Big map and resources | + minimal navigation graph (chunk graph), memory budget test, layers split (see GAME_DESIGN 15.1) |
+| 2 | New world screen | presets |
+| 3 | 2b Worlds and conditions | conditions as JSON presets |
+| 4 | Stage 3: two people | + fixed simulation step, AI buckets, **minimal save/load**, simple needs |
+| 5 | 3a Day/night, seasons, weather | before food; weather limited to 3-4 types at first |
+| 6 | Stage 4: gathering and storage | + resource reservation, storage capacity |
+| 7 | Stage 5: construction and planner | 3-4 building types first; planner tasks need reason/deadline/cancel; "why not built" panel |
+| 8 | 4a Food, fields, livestock | split in sub-steps (see stages/04a-food.md) |
+| 9 | Stage 7: families and children | basic families right after housing; full genealogy UI later |
+| 10 | Stage 6: roads | flow fields for shared goals; needed before big settlements |
+| 11 | Stage 8: person card and family tree | UI step |
+| 12 | 8b Traits, desires, relations | |
+| 13 | Stage 9, 10, 11 | classes, mines, technologies |
+| 14 | Stage 12, 13 | monsters, defense; **group simulation of far fights is added here** |
+| 15 | Stage 14 heroes, 15 several settlements | |
+| 16 | 14b Districts, services, budget | **after** stage 15 (needs several settlements under one rule) |
+| 17 | Stage 16 other kingdoms | stage 15 and 16 are not merged |
+| 18 | Stage 17, 17a, 17b | faith, events, storyteller |
+| 19 | Stage 18 survival, 18b LOD finalization | LOD groundwork already exists since stages 1 and 3 |
+| 20 | Stage 19 save migration, chronicle, minimap; Stage 20 polish | save migration, not first save |
+
+**Cross-cutting rules for every stage:**
+1. Add a short benchmark (p95 frame time) and keep the targets from GAME_DESIGN 15.4.
+2. Keep the save format versioned; a new field must not break old saves.
+3. JSON content is validated: unknown condition/effect/goal types are rejected.
+4. All repository documents are written in English; in-game text is Ukrainian.
+
+---
+
+## Stage index (numeric order)
 
 | № | Етап | Що з'являється |
 |---|---|---|
@@ -71,6 +106,7 @@
 - **1d. Дерева і камінь.** Об'єкти на тайлах: дерева (густота за біомом), валуни. Малюються поверх землі (Y-сортування). Старий метеорит палить дерева й руйнує камені.
 - **1e. Руди.** Жили руд (мідь, олово, залізо, вугілля, золото) в горах. Поки видимі й нічого не роблять, лише лежать на карті. Опис у `resources.json` (контент-пакет).
 - **1f. Прохідність.** Юніти не ходять по воді й горах; простий лічильник проходимості тайла, юніти обходять перешкоди (поки просте відштовхування).
+- **1h. Навігація й пам'ять.** Мінімальний граф чанків для шляхів, `navDirty` на чанк, тест пам'яті (бюджет шарів на розмір карти, див. GAME_DESIGN 15.1). Шари тайла розділені (земля, об'єкт, дорога, будівля).
 - **1g. Перенести існуючий бій на нову карту.** Доми й армії ставляться на землю. Сітка пошуку цілей підлаштована під новий розмір.
 
 **Готово, коли:**
@@ -122,6 +158,8 @@
 
 ## Етап 3. Двоє людей і побут ⬜
 
+Детальний бриф: [stages/03-two-people.md](stages/03-two-people.md). Додатково: фіксований крок симуляції, AI-кошики (16 груп), **мінімальне збереження/завантаження**.
+
 **Мета:** з будинку виходять чоловік і жінка, живуть самі.
 - Новий тип `Person` (SoA): стать, вік, ім'я, вічний id, настрій.
 - Потреби: їжа, сон. Голод призводить до пошуку їжі (ягоди, дичина), без неї людина слабне.
@@ -168,6 +206,8 @@
 ---
 
 ## Етап 4а. Їжа: полювання, посіви, худоба ⬜
+
+Детальний бриф: [stages/04a-food.md](stages/04a-food.md).
 
 **Мета:** їжа росте від ягід до ферм.
 - Види їжі, лічильник запасу, споживання агрегатно.
@@ -411,7 +451,7 @@
 **Мета:** у гравця з'являється роль і очки.
 - Віра 0–100% у кожної людини (`byte`), змінюється **лише подіями**.
 - Агреговані лічильники поселення (`faithSum`, `panic`, `templeBoost`) і **рідкий тик** очок віри (формула в GAME_DESIGN 8.2).
-- Паніка під час кризи й падіння довіри після неї.
+- Паніка під час кризи й падіння довіри після неї. Бонус паніки обмежений (0.5), штучні кризи не дають повної паніки (GAME_DESIGN 15.1, 15.3).
 - Храм і жрець додають віру.
 - Панель сил: благословення (зцілення, дощ, урожай), катаклізми (метеорит ✅, ураган, землетрус, вулкан, повінь, мор), створення (дерево, гора, вода, люди, монстри). Усе коштує очки.
 - Режими: «Пісочниця» (безкоштовно), «Тихий бог» (без втручання).
@@ -482,6 +522,8 @@
 ---
 
 ## Етап 19. Збереження, літопис, мінікарта ⬜
+
+_Базове збереження вже є з етапу 3. Тут: міграція версій, літопис, мінікарта, експорт seed і JSON-пресетів (локальні слоти, без мережі)._
 
 - Збереження/завантаження світу (бінарний знімок).
 - Літопис подій і підсумок історії.

@@ -1,34 +1,31 @@
-# Бриф для нейронки: GodHand
+# Brief for AI reviewers: GodHand (round __ROUND__)
 
-> **ВАЖЛИВО: віддай відповідь окремим завантажуваним файлом `.md` (назва `ANSWER_<модель>_round<N>.md`, наприклад `ANSWER_Gemini_round__ROUND__.md`), а НЕ текстом у чаті.**
-> Якщо не можеш створити файл, скажи про це першим рядком, а потім дай повний текст одним блоком коду з Markdown.
+> **IMPORTANT: deliver your answer as a separate downloadable `.md` file named `ANSWER_<model>_round__ROUND__.md` (for example `ANSWER_Gemini_round__ROUND__.md`). Do NOT paste a long answer into the chat.**
+> If you cannot create a file, say so in your first line and then give the full text in one Markdown code block.
+> **First line of the file:** `Model: <your model> · Round: __ROUND__`.
 
-**Поточне коло правки: __ROUND__.** (`N` у назві файлу це число.) **Першим рядком у файлі напиши, яка ти модель і яке це коло**, наприклад: `Модель: Gemini · Коло: __ROUND__`.
+You help design a **large self-playing strategy sandbox** for Android (Kotlin, 16x16 pixel art, `Canvas`, thousands of units on weak phones).
+The player is a god: places one central house, and a settlement of two people grows into a kingdom on its own.
+References: WorldBox (main), Warcraft 3, RimWorld, Civilization, Settlers, Black & White, Dwarf Fortress, The Sims, Cities: Skylines, Kenshi.
 
-Ти допомагаєш спроєктувати **велику самограючу стратегію-пісочницю** для Android (Kotlin, піксель-арт 16×16, `Canvas`, тисячі юнітів на слабкому телефоні).
-Гравець є Богом: ставить центральний будиночок, а поселення з двох людей саме росте до королівства.
-Референси: WorldBox (головний), Warcraft 3, RimWorld, Civilization, Settlers, Black & White, Dwarf Fortress.
+Below are two documents: the **design** (what the game contains) and the **roadmap** (stages and build order). Some parts are still in Ukrainian; answer in **English**. In-game text will be Ukrainian.
 
-**Контекст кола:** у документи вже зведено ідеї Gemini та ChatGPT з попереднього кола (розд. 4.7, 5.7, 7.6, 8а.8, рівні симуляції, розд. 14 «Відхилено»). **Не повторюй їх**, а розвивай, критикуй і доповнюй. Не пиши довгих текстів у чаті: усе тільки у файлі.
+**Context of this round:** ideas from rounds 1-3 are already merged (GAME_DESIGN sections 4.7, 5.7, 7.6, 8a.8, 14, 15). Section 15 holds accepted gaps, balance defaults and performance rules; section 15.5 lists rejected ideas. **Do not repeat them.** Extend, challenge, and find new holes. Do not reopen decisions the author already made (no restrictions on pairs, humans only at first, no multiplayer).
 
-Нижче два документи: **дизайн** (що буде в грі) і **план етапів**. Це чернетка, ми її поступово доповнюємо.
+## What we need from you
+1. **New ideas** not yet in the documents. For each: 1-3 sentences and the section/stage it belongs to.
+2. **Holes and contradictions** in the design, especially in the build order and numbers.
+3. **Cheap performance solutions** for 5000+ units, huge maps, genealogy, pathfinding, faith, weather.
+4. **Balance:** review the numbers in GAME_DESIGN 15.3 with a quick simulation or reasoning (population growth from 2 people, food, faith income). Say which numbers break.
+5. **Detailed specs** of stages that do not have a brief yet (see `stages/`): stage 1, 2, 2b, 3a, 4, 5, 7. Use the structure: player view, rules and numbers, JSON data, simulation, performance, steps, how to check.
+6. **Answers to open questions** in GAME_DESIGN section 13 that are still open.
 
-## Що від тебе потрібно
-Відповідай **українською, простими реченнями, без води**. Не переписуй документ повністю. Дай **доповнення**:
-1. **Нові ідеї** (механіки, події, будівлі, професії, ресурси, істоти, режими), яких немає в документі. Для кожної: 1–3 речення і до якого розділу/етапу вона належить.
-2. **Дірки й суперечності** в дизайні: що не продумано, що не стикується.
-3. **Дешеві рішення для продуктивності**, особливо для: віри/молитов, погоди й пір року, їжі й ферм, родоводу, пошуку шляху на великій карті, 5000+ юнітів.
-4. **Баланс і числа**: розумні стартові значення (тривалість доби, пори, норми їжі, народжуваність, ціни сил Бога).
-5. **Порядок етапів**: що б ти переставив, розбив або об'єднав і чому.
-6. **Відповіді на відкриті питання** (розд. 13 дизайну) із коротким поясненням.
-7. Якщо хочеш, **розпиши детально один-два етапи** за структурою: як це виглядає, правила й числа, дані (JSON), симуляція, продуктивність, кроки, як перевірити.
+## Answer format
+Markdown file. Headings: `## New ideas`, `## Holes`, `## Performance`, `## Balance`, `## Build order`, `## Answers`, `## Detail: Stage N`.
+Short sentences, no filler.
 
-## Формат відповіді
-Окремий файл `ANSWER_<модель>_round<N>.md` (не текст у чаті). Markdown. Заголовки: `## Нові ідеї`, `## Дірки`, `## Продуктивність`, `## Баланс`, `## Порядок етапів`, `## Відповіді на питання`, `## Детально: Етап N`.
-Не повторюй те, що вже є. Якщо не згоден з чимось, скажи прямо й дай альтернативу.
-
-## Обмеження, які не можна ламати
-- Люди живуть самі, гравець має мінімальний вплив (віра, знаки, катаклізми).
-- Тисячі юнітів: дані в масивах, оновлення порціями, агреговані лічильники замість розрахунку на кожну людину.
-- Баланс і контент у JSON (оновлюється без нового APK), код змінюється рідко.
-- Без зайвих бібліотек, малювання через `Canvas`.
+## Constraints that must hold
+- People live on their own; the player has minimal influence (faith, signs, cataclysms).
+- Thousands of units: arrays, sliced updates, aggregated counters instead of per-person math.
+- Balance and content in validated JSON (updates without a new APK); code changes rarely.
+- No extra libraries, drawing through `Canvas`.
