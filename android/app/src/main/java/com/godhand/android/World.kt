@@ -9,12 +9,15 @@ const val WORLD_W = 1600f
 const val WORLD_H = 1000f
 
 class Unit(var x: Float, var y: Float, val team: Int) {
-    var hp = 30f
+    val maxHp = 30f
+    var hp = maxHp
     var cooldown = 0f
     val alive get() = hp > 0f
 }
 
 class House(val x: Float, val y: Float, val team: Int) {
+    val maxHp = 120f
+    var hp = maxHp
     var timer = 2f
 }
 
@@ -38,7 +41,10 @@ class World {
             val d = hypot(u.x - x, u.y - y)
             if (d < 90f) u.hp -= 60f * (1f - d / 90f) + 20f
         }
-        houses.removeAll { hypot(it.x - x, it.y - y) < 60f }
+        for (h in houses) {
+            val d = hypot(h.x - x, h.y - y)
+            if (d < 90f) h.hp -= 100f * (1f - d / 90f) + 20f
+        }
     }
 
     fun clear() { units.clear(); houses.clear(); blasts.clear() }
@@ -52,6 +58,7 @@ class World {
             }
         }
         for (u in units) step(u, dt)
+        houses.removeAll { it.hp <= 0f }
         units.removeAll { !it.alive }
         blasts.forEach { it.age += dt }
         blasts.removeAll { it.age > 0.6f }
@@ -74,7 +81,9 @@ class World {
         }
         val h = houses.filter { it.team != u.team }
             .minByOrNull { hypot(it.x - u.x, it.y - u.y) } ?: return
-        if (hypot(h.x - u.x, h.y - u.y) < 16f) houses.remove(h) else moveTo(u, h.x, h.y, dt)
+        if (hypot(h.x - u.x, h.y - u.y) < 22f) {
+            if (u.cooldown <= 0f) { h.hp -= 8f; u.cooldown = 0.7f }
+        } else moveTo(u, h.x, h.y, dt)
     }
 
     private fun moveTo(u: Unit, tx: Float, ty: Float, dt: Float) {

@@ -10,7 +10,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         updater = Updater(this)
-        view = GameView(this, updater)
+        view = GameView(this, updater) { finish() }
         setContentView(view)
         updater.check() // автоперевірка при запуску
     }
@@ -21,4 +21,9 @@ class MainActivity : Activity() {
         updater.install() // якщо щойно дали дозвіл на встановлення
     }
     override fun onPause() { super.onPause(); view.stop() }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (!view.onBack()) super.onBackPressed()
+    }
 }
