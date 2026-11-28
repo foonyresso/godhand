@@ -8,6 +8,7 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -15,40 +16,35 @@ import java.net.URL
 enum class UpdateState { IDLE, CHECKING, UP_TO_DATE, DOWNLOADING, READY, ERROR }
 
 /**
- * Внутрішній апдейтер: шукає нову версію в GitHub Releases (теги `android-vN`),
- * качає APK з прогресом і запускає системне встановлення.
+ * Два види оновлень через GitHub Releases:
+ *  - контент (`content-vN`): качаються лише ті файли пакета, чий хеш змінився; гра перечитує їх на льоту;
+ *  - застосунок (`android-vN`): повний APK, потрібен лише коли змінилась сама оболонка.
  */
-class Updater(private val activity: Activity) {
+class Updater(private val activity: Activity, private val onContentUpdated: () -> Unit) {
     companion object {
         const val REPO = "foonyresso/godhand"
-        const val TAG_PREFIX = "android-v"
+        const val APK_PREFIX = "android-v"
+        const val CONTENT_PREFIX = "content-v"
     }
 
     @Volatile var state = UpdateState.IDLE
     @Volatile var progress = 0f
     @Volatile var newVersion = 0
+    @Volatile var label = ""
     @Volatile var message = ""
 
     private val main = Handler(Looper.getMainLooper())
     private val apk = File(File(activity.cacheDir, "updates").apply { mkdirs() }, "update.apk")
     private var busy = false
 
-    /** Перевірити нову версію; якщо є, одразу качати. */
     fun check() {
         if (busy) return
         busy = true
         state = UpdateState.CHECKING
+        message = ""
         Thread {
             try {
-                val rel = latestRelease()
-                if (rel == null || rel.first <= BuildConfig.VERSION_CODE) {
-                    state = UpdateState.UP_TO_DATE
-                } else {
-                    newVersion = rel.first
-                    download(rel.second)
-                    state = UpdateState.READY
-                    main.post { install() }
-                }
+                run()
             } catch (e: Exception) {
                 message = e.message ?: "помилка"
                 state = UpdateState.ERROR
@@ -58,36 +54,89 @@ class Updater(private val activity: Activity) {
         }.start()
     }
 
-    /** Повернути (номер версії, посилання на APK) найновішого релізу. */
-    private fun latestRelease(): Pair<Int, String>? {
-        val json = open("https://api.github.com/repos/$REPO/releases?per_page=20")
-            .inputStream.bufferedReader().use { it.readText() }
-        val arr = JSONArray(json)
-        var best: Pair<Int, String>? = null
+    private class Rel(val n: Int, val assets: Map<String, String>)
+
+    private fun run() {
+        val arr = JSONArray(text("https://api.github.com/repos/$REPO/releases?per_page=30"))
+        var bestApk: Rel? = null
+        var bestContent: Rel? = null
         for (i in 0 until arr.length()) {
             val r = arr.getJSONObject(i)
+            if (r.optBoolean("draft")) continue
             val tag = r.getString("tag_name")
-            if (!tag.startsWith(TAG_PREFIX) || r.optBoolean("draft")) continue
-            val n = tag.removePrefix(TAG_PREFIX).toIntOrNull() ?: continue
-            val assets = r.getJSONArray("assets")
-            for (j in 0 until assets.length()) {
-                val a = assets.getJSONObject(j)
-                if (a.getString("name").endsWith(".apk") && (best == null || n > best.first)) {
-                    best = n to a.getString("browser_download_url")
-                }
+            val assets = HashMap<String, String>()
+            val a = r.getJSONArray("assets")
+            for (j in 0 until a.length()) assets[a.getJSONObject(j).getString("name")] = a.getJSONObject(j).getString("browser_download_url")
+            if (tag.startsWith(APK_PREFIX)) {
+                val n = tag.removePrefix(APK_PREFIX).toIntOrNull() ?: continue
+                if (bestApk == null || n > bestApk.n) bestApk = Rel(n, assets)
+            } else if (tag.startsWith(CONTENT_PREFIX)) {
+                val n = tag.removePrefix(CONTENT_PREFIX).toIntOrNull() ?: continue
+                if (bestContent == null || n > bestContent.n) bestContent = Rel(n, assets)
             }
         }
-        return best
+        val apkUrl = bestApk?.assets?.entries?.firstOrNull { it.key.endsWith(".apk") }?.value
+        if (bestApk != null && apkUrl != null && bestApk.n > BuildConfig.VERSION_CODE) {
+            newVersion = bestApk.n
+            label = "застосунку"
+            downloadFile(apkUrl, apk, 0, 1, 0L)
+            state = UpdateState.READY
+            main.post { install() }
+            return
+        }
+        if (bestContent != null && bestContent.n > Content.version) {
+            updateContent(bestContent)
+            return
+        }
+        state = UpdateState.UP_TO_DATE
     }
 
-    private fun download(url: String) {
+    private fun updateContent(rel: Rel) {
+        val manifestUrl = rel.assets["manifest.json"] ?: throw RuntimeException("нема manifest.json")
+        val m = JSONObject(text(manifestUrl))
+        if (m.optInt("minShell", 0) > BuildConfig.VERSION_CODE) { state = UpdateState.UP_TO_DATE; return }
+        val files = m.getJSONArray("files")
+        val changed = ArrayList<JSONObject>()
+        var total = 0L
+        for (i in 0 until files.length()) {
+            val f = files.getJSONObject(i)
+            if (Content.sha256(f.getString("name")) != f.getString("sha256")) {
+                changed.add(f); total += f.getLong("size")
+            }
+        }
+        newVersion = rel.n
+        label = "контенту"
+        if (changed.isNotEmpty()) {
+            state = UpdateState.DOWNLOADING
+            progress = 0f
+            var done = 0L
+            val tmps = ArrayList<Pair<String, File>>()
+            for (f in changed) {
+                val name = f.getString("name")
+                val url = rel.assets[name] ?: throw RuntimeException("нема файлу $name")
+                val tmp = File(Content.dir, "$name.tmp")
+                downloadFile(url, tmp, 0, 1, 0L) { n -> done += n; progress = if (total > 0) done.toFloat() / total else 1f }
+                if (Content.sha256(tmp) != f.getString("sha256")) { tmp.delete(); throw RuntimeException("хеш $name не збігся") }
+                tmps.add(name to tmp)
+            }
+            for ((name, tmp) in tmps) Content.install(name, tmp)
+        }
+        Content.version = rel.n
+        message = if (changed.isEmpty()) "" else "Контент оновлено (${changed.size} ф.)"
+        state = UpdateState.UP_TO_DATE
+        if (changed.isNotEmpty()) main.post { onContentUpdated() }
+    }
+
+    private fun text(url: String): String = open(url).inputStream.bufferedReader().use { it.readText() }
+
+    private fun downloadFile(url: String, to: File, a: Int, b: Int, c: Long, onBytes: ((Int) -> Unit)? = null) {
         state = UpdateState.DOWNLOADING
-        progress = 0f
-        val c = open(url)
-        val total = c.contentLengthLong
-        apk.delete()
-        c.inputStream.use { input ->
-            apk.outputStream().use { out ->
+        val con = open(url)
+        val total = con.contentLengthLong
+        to.parentFile?.mkdirs()
+        to.delete()
+        con.inputStream.use { input ->
+            to.outputStream().use { out ->
                 val buf = ByteArray(32 * 1024)
                 var done = 0L
                 while (true) {
@@ -95,11 +144,11 @@ class Updater(private val activity: Activity) {
                     if (n < 0) break
                     out.write(buf, 0, n)
                     done += n
-                    if (total > 0) progress = done.toFloat() / total
+                    if (onBytes != null) onBytes(n) else if (total > 0) progress = done.toFloat() / total
                 }
             }
         }
-        progress = 1f
+        if (onBytes == null) progress = 1f
     }
 
     private fun open(url: String): HttpURLConnection {
@@ -119,7 +168,7 @@ class Updater(private val activity: Activity) {
             activity.startActivity(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}"))
             )
-            return // після дозволу onResume викличе install() ще раз
+            return
         }
         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", apk)
         activity.startActivity(

@@ -17,6 +17,8 @@ android {
         versionName = "0.$code"
     }
     buildFeatures { buildConfig = true }
+    // Вбудована копія контент-пакета (units.json, sprites.json) лежить в android/content
+    sourceSets { getByName("main") { assets.srcDir("../content") } }
 
     // Один і той самий ключ для кожної збірки, інакше Android не поставить оновлення поверх.
     // Свій ключ можна підставити через змінні середовища (GitHub Secrets).
