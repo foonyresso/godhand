@@ -1,0 +1,54 @@
+{
+ "classes": {
+  "knight": {
+   "hp": 120,
+   "mana": 30,
+   "patk": 14,
+   "matk": 0,
+   "pdef": 10,
+   "mdef": 3,
+   "speed": 38,
+   "range": 16,
+   "cooldown": 0.8,
+   "regen": 3,
+   "weight": 0.45
+  },
+  "archer": {
+   "hp": 60,
+   "mana": 30,
+   "patk": 12,
+   "matk": 0,
+   "pdef": 3,
+   "mdef": 3,
+   "speed": 42,
+   "range": 150,
+   "cooldown": 1.2,
+   "regen": 3,
+   "weight": 0.35
+  },
+  "mage": {
+   "hp": 50,
+   "mana": 60,
+   "patk": 3,
+   "matk": 20,
+   "pdef": 2,
+   "mdef": 10,
+   "speed": 34,
+   "range": 120,
+   "cooldown": 1.5,
+   "regen": 6,
+   "weight": 0.2
+  }
+ },
+ "spell": {
+  "cost": 8
+ },
+ "power": {
+  "cost": 25,
+  "mul": 1.7
+ },
+ "house": {
+  "hp": 500,
+  "spawn": 2.5
+ }
+}
