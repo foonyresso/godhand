@@ -22,7 +22,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         view.start()
-        updater.install() // якщо щойно дали дозвіл на встановлення
+        updater.onResume() // продовжити, лише якщо щойно дали дозвіл
     }
     override fun onPause() { super.onPause(); view.stop() }
 

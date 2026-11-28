@@ -1,12 +1,14 @@
 package com.godhand.android
 
 import android.app.Activity
+import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.os.Build
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -36,6 +38,7 @@ class Updater(private val activity: Activity, private val onContentUpdated: () -
     private val main = Handler(Looper.getMainLooper())
     private val apk = File(File(activity.cacheDir, "updates").apply { mkdirs() }, "update.apk")
     private var busy = false
+    private var permissionPending = false
 
     fun check() {
         if (busy) return
@@ -161,20 +164,54 @@ class Updater(private val activity: Activity, private val onContentUpdated: () -
         return c
     }
 
+    /** Викликається з onResume: продовжити встановлення лише після видачі дозволу. */
+    fun onResume() {
+        if (permissionPending && activity.packageManager.canRequestPackageInstalls()) {
+            permissionPending = false
+            install()
+        }
+    }
+
     /** Запустити встановлення завантаженого APK (потрібен дозвіл на встановлення з цього джерела). */
     fun install() {
         if (state != UpdateState.READY || !apk.exists()) return
         if (!activity.packageManager.canRequestPackageInstalls()) {
+            permissionPending = true
             activity.startActivity(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}"))
             )
             return
         }
-        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", apk)
-        activity.startActivity(
-            Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        )
+        // Запускаємо встановлення лише один раз: скасувати його можна, але воно не повторюється саме
+        state = UpdateState.UP_TO_DATE
+        message = "Встановлення оновлення…"
+        // Встановлення через PackageInstaller. На Android 12+ для оновлень, які ставить наш же застосунок,
+        // система може обійтись без підтвердження (USER_ACTION_NOT_REQUIRED).
+        Thread {
+            try {
+                val pi = activity.packageManager.packageInstaller
+                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                if (Build.VERSION.SDK_INT >= 31) {
+                    params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
+                val id = pi.createSession(params)
+                pi.openSession(id).use { session ->
+                    apk.inputStream().use { input ->
+                        session.openWrite("update.apk", 0, apk.length()).use { out ->
+                            input.copyTo(out)
+                            session.fsync(out)
+                        }
+                    }
+                    val intent = Intent(activity, InstallReceiver::class.java).setAction("com.godhand.android.INSTALL")
+                    val pending = PendingIntent.getBroadcast(
+                        activity, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                    )
+                    session.commit(pending.intentSender)
+                }
+            } catch (e: Exception) {
+                message = e.message ?: "помилка встановлення"
+                state = UpdateState.ERROR
+            }
+        }.start()
     }
 }
