@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="UnitType" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://sim/data/unit_type.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"swordsman"
+display_name = "Мечник"
+art_id = &"swordsman"
+anim_set = 0
+spawn_weight = 0.55
+max_hp = 70.0
+damage = 11.0
+cooldown = 0.7
+speed = 52.0
+sight = 220.0
+ranged = false
+reach = 16.0
+shoot_range = 0.0
+keep_away = 0.0
+attack_anim = 0.55
+hit_delay = 0.24
+attack_lock = 0.45

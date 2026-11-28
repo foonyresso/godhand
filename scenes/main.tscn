@@ -1,0 +1,71 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://core/main.gd" id="1"]
+[ext_resource type="Script" path="res://world/ground_view.gd" id="2"]
+[ext_resource type="Script" path="res://view/sim_view.gd" id="3"]
+[ext_resource type="Script" path="res://view/fx/fx_pool.gd" id="4"]
+[ext_resource type="Script" path="res://core/tool_controller.gd" id="5"]
+[ext_resource type="Script" path="res://view/cursor_view.gd" id="6"]
+[ext_resource type="Script" path="res://view/camera_rig.gd" id="7"]
+[ext_resource type="Script" path="res://view/atmosphere/atmosphere.gd" id="8"]
+[ext_resource type="Script" path="res://view/fx/combat_fx.gd" id="9"]
+[ext_resource type="Script" path="res://view/fx/destruction_fx.gd" id="10"]
+[ext_resource type="Script" path="res://view/fx/screen_flash.gd" id="11"]
+[ext_resource type="Script" path="res://ui/hud.gd" id="12"]
+[ext_resource type="Script" path="res://core/sim_driver.gd" id="13"]
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1")
+
+[node name="EditorPreview" type="Node2D" parent="."]
+editor_description = "Лише для редактора: схематичний острів. У грі видаляється, справжній рельєф генерується в коді."
+
+[node name="Water" type="ColorRect" parent="EditorPreview"]
+offset_right = 3200.0
+offset_bottom = 1543.0
+mouse_filter = 2
+color = Color(0.05, 0.11, 0.18, 1)
+
+[node name="Island" type="Polygon2D" parent="EditorPreview"]
+color = Color(0.22, 0.35, 0.24, 1)
+polygon = PackedVector2Array(2659, 771, 2687, 930, 2581, 1075, 2380, 1171, 2170, 1231, 1992, 1294, 1813, 1370, 1600, 1422, 1371, 1416, 1158, 1361, 964, 1284, 780, 1191, 642, 1068, 603, 917, 659, 771, 737, 644, 779, 517, 816, 369, 923, 225, 1124, 135, 1368, 116, 1600, 136, 1816, 162, 2026, 202, 2211, 279, 2344, 390, 2444, 510, 2553, 631)
+
+[node name="Ground" type="Sprite2D" parent="."]
+script = ExtResource("2")
+
+[node name="Decals" type="Node2D" parent="."]
+
+[node name="View" type="Node2D" parent="."]
+script = ExtResource("3")
+
+[node name="Fx" type="Node2D" parent="."]
+script = ExtResource("4")
+
+[node name="Tools" type="Node" parent="."]
+script = ExtResource("5")
+
+[node name="Cursor" type="Node2D" parent="."]
+z_index = 11
+script = ExtResource("6")
+
+[node name="Camera" type="Camera2D" parent="."]
+position = Vector2(1600, 771)
+script = ExtResource("7")
+
+[node name="Atmosphere" type="Node" parent="."]
+script = ExtResource("8")
+
+[node name="CombatFx" type="Node" parent="."]
+script = ExtResource("9")
+
+[node name="DestructionFx" type="Node" parent="."]
+script = ExtResource("10")
+
+[node name="ScreenFlash" type="CanvasLayer" parent="."]
+script = ExtResource("11")
+
+[node name="Hud" type="CanvasLayer" parent="."]
+script = ExtResource("12")
+
+[node name="SimDriver" type="Node" parent="."]
+script = ExtResource("13")
