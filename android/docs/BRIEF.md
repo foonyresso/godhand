@@ -8,7 +8,9 @@ You help design a **large self-playing strategy sandbox** for Android (Kotlin, 1
 The player is a god: places one central house, and a settlement of two people grows into a kingdom on its own.
 References: WorldBox (main), Warcraft 3, RimWorld, Civilization, Settlers, Black & White, Dwarf Fortress, The Sims, Cities: Skylines, Kenshi.
 
-Below are two documents: the **design** (what the game contains) and the **roadmap** (stages and build order). Some parts are still in Ukrainian; answer in **English**. In-game text will be Ukrainian.
+Below are three documents: the **design**, the **roadmap** (stages and build order) and **OPEN_QUESTIONS** (answer what you can). Some parts are still in Ukrainian; answer in **English**. In-game text will be Ukrainian.
+
+**Author decisions to respect (GAME_DESIGN section 16):** crashed-ship premise, start without a house (campfire, then shack), start variants 2 to 10 survivors, goal = survive and leave the planet (primitive rockets to hyperdrive), science plus magic, radial tech tree (center = minimal medieval, edge = futuristic/magic; only rings 1-3 specified now), buildings with 0-3 stars and era upgrades, RimWorld-style raids and **no simulated rival kingdoms**, unique settlers, loot and crafting, achievements that unlock secret techs/buildings/units (Vampire Survivors style), pause-only saves, slow faith so the player only partly helps. Do not reopen them; do not design far eras yet.
 
 **Context of this round:** ideas from rounds 1-3 are already merged (GAME_DESIGN sections 4.7, 5.7, 7.6, 8a.8, 14, 15). Section 15 holds accepted gaps, balance defaults and performance rules; section 15.5 lists rejected ideas. **Do not repeat them.** Extend, challenge, and find new holes. Do not reopen decisions the author already made (no restrictions on pairs, humans only at first, no multiplayer).
 
@@ -18,7 +20,8 @@ Below are two documents: the **design** (what the game contains) and the **roadm
 3. **Cheap performance solutions** for 5000+ units, huge maps, genealogy, pathfinding, faith, weather.
 4. **Balance:** review the numbers in GAME_DESIGN 15.3 with a quick simulation or reasoning (population growth from 2 people, food, faith income). Say which numbers break.
 5. **Detailed specs** of stages that do not have a brief yet (see `stages/`): stage 1, 2, 2b, 3a, 4, 5, 7. Use the structure: player view, rules and numbers, JSON data, simulation, performance, steps, how to check.
-6. **Answers to open questions** in GAME_DESIGN section 13 that are still open.
+6. **Answers to the open questions** in OPEN_QUESTIONS.md (reference by number). Say which defaults you disagree with. Pay special attention to group B (what the player does minute to minute): propose concrete mechanics.
+7. **Weak spots:** find holes in the story premise, radial tree, building stars/era upgrades, loot and raids.
 
 ## Answer format
 Markdown file. Headings: `## New ideas`, `## Holes`, `## Performance`, `## Balance`, `## Build order`, `## Answers`, `## Detail: Stage N`.
@@ -298,6 +301,8 @@ Short sentences, no filler.
 ## 5. Поселення: будівлі, дороги, ріст
 
 ### 5.1 Центральний будинок
+> **Updated (section 16.1):** the run starts with a crash site and a campfire, not a house. The first shack replaces the central house.
+
 - Спочатку це **Хатина-вогнище**. Вона ж початкова база, склад і місце народження.
 - Згодом перетворюється: **Хатина → Велика хата → Ратуша → Замок → Палац**. Підвищення потребує ресурсів і стадії цивілізації.
 
@@ -745,6 +750,90 @@ Mass effects: `baseCost + affectedArea * areaCost`, with a maximum area per tap.
 
 ---
 
+## 16. Round 4: author decisions on story, progression and player role (English)
+
+These are decisions from the author. They **override** older text in this file where they conflict (central house start, multiple simulated kingdoms, etc.). Only the first 2-3 steps of each new system are designed now. Later eras are designed stage by stage, when we reach them.
+
+### 16.1 Premise and goal
+- The settlers are survivors of a **crashed spaceship**: once a technological spacefaring people, now stranded on a harsh planet with monsters, cataclysms and raiders.
+- **Start has no house.** Two survivors (man and woman) land at a crash site chosen by the player (replaces "place the central house"). First steps: make a campfire, gather resources, build the first shack. The starting "house" becomes the first shack.
+- **Goal of a run:** survive, develop, and **leave the planet**. First rockets are primitive; later come better ships up to hyperdrive-class tech ("beyond-space" tier). The run ends when the final ship leaves (a post-game sandbox mode may continue, see OPEN_QUESTIONS).
+- **Science + magic.** The people were purely technological before; on this planet they discover magic. Neither side replaces the other: "scientific magic" opens new branches (see 16.3).
+- **First minutes are quiet, and that is accepted.** A start with two people and a campfire cannot be flashy. The early phase is campfire, gathering, shack, with small readable goals. No spectacle is forced.
+- **Every run differs** (RimWorld storyteller idea): different settlers, traits, skills and knowledge, random events. The same world conditions must still produce different histories.
+
+### 16.2 Start variants
+| Variant | Survivors | Knowledge and stock |
+|---|---|---|
+| Hardcore | 2 | No knowledge, nothing researched, minimal stock. Everything from zero. |
+| Normal | 4-6 | Few basic techs, small stock. |
+| Easy | 8-10 | Several techs already researched, extra resources. |
+| Custom | 2-10 | Player sets people, techs, stock, threat level. |
+Settlers are **unique individuals**: different skills (0-20), knowledge, traits, backstory. Their mix shapes how the settlement develops. Survivors from the ship can also carry specific "known" techs (a medic knows medicine basics), so the starting crew matters.
+
+### 16.3 Radial tech tree (draft; design only the first rings now)
+- **Shape:** a radial "skill web". The **center** is minimal level (a very low medieval-like start with almost no knowledge). Going **outward** is more advanced; at the far edge are incredible futuristic and magical technologies. The farther from the center, the more modern (and stronger).
+- **Branches:** each direction (branch) has its own theme. Adjacent branches have **cross links** (nodes that need two neighbours), which makes hybrid tech (for example survival + arcane).
+- **Draft branch themes** (to be reviewed): Survival and Agriculture · Craft and Industry · War · Medicine and Life · Arcane · Exploration and Space · Society and Faith · Trade and Logistics. The final list is an open question.
+- **Rings = tiers.** Ring 0 = start knowledge; ring 1-2 = village/medieval; later rings = industrial, modern, futuristic, "scientific magic". **Only rings 1-3 are specified now**; each new ring is designed when we reach it.
+- **Space branch** leads to the ending: primitive rockets -> better ships -> hyperdrive tier.
+- **Secret nodes:** some nodes **do not exist** until an achievement unlocks them (see 16.9); they appear in the tree as a new dot.
+- Data in `tech.json` (nodes with `ring`, `branch`, `requires`, `unlocks`); the UI draws the radial layout from ring and branch angle.
+
+### 16.4 Building levels (stars) and era upgrades
+- Every building has **levels 0 to 3 stars**. Settlers upgrade buildings themselves when they have the needed resources (a task for them).
+- At 3 stars the building can take the **era upgrade**: when the settlement advances to the next era, buildings with 3 stars gain an upgrade to the **next form** (primitive hut -> better barracks), and stars reset for that form (0 to 3 again).
+- Buildings that were not fully upgraded stay in the old form until they are. The planner treats era upgrades as normal tasks with priorities (avoid one huge deadlock, see OPEN_QUESTIONS).
+- Building form defines what it produces: a barracks of the first era trains club fighters; later forms train better units.
+- Data: `buildings.json` with `forms` per era and `levels` with cost per star.
+
+### 16.5 Warrior lines through the eras (draft, first three steps only)
+Each class line changes appearance, weapon, armor and stats with the era; settlers retrain or are replaced through barracks upgrades.
+| Step | Example melee line | Notes |
+|---|---|---|
+| 1 | Man with a club | no armor |
+| 2 | Spiked club, hide armor | first upgrade of the barracks |
+| 3 | Knight with sword and plate | needs iron and forge |
+| Far future | Laser sword and power armor | not designed now |
+Ranged and magic lines follow the same idea (sling -> bow -> crossbow -> ... -> energy weapons; shaman -> mage -> ... -> arcane engineer). Details for later rings are written when we reach them.
+
+### 16.6 NPC tasks (goals)
+The settlement planner produces **tasks** the settlers try to complete: build a certain building, gather a resource, upgrade a building, reach a population. Tasks have a reason, a reserved resource list and a deadline (see 15.1). The player sees the task list in a panel (which also explains "why nothing is being built").
+
+### 16.7 Items, loot and crafting
+- People carry **items by role**: armor, weapons, tools, clothes, food (lots of food).
+- **Monsters drop loot** used for crafting. Loot opens **new important buildings**, which in turn open new possibilities.
+- Item data is compact: item ids with quality; each person has a small fixed number of equipment slots (memory budget in OPEN_QUESTIONS).
+
+### 16.8 Raids (RimWorld style) instead of simulated rival kingdoms
+- **No simulated neighbouring settlements on the map.** The phone cannot afford it and the author prefers raids.
+- **Hostile factions are abstract:** raids arrive from the map edge at times scaled by settlement wealth/threat (storyteller), with types: raiders, mercenary bands, mutated monsters, cultists.
+- Faction identity (name, banner, tech level, attitude) is generated; "diplomacy" is light (pay off, ransom, truce) and optional.
+- This **replaces stage 16 "other kingdoms"** by "raids and abstract factions"; multiple player settlements under one king (stage 15) stay.
+
+### 16.9 Achievements and unlocks (Vampire Survivors idea)
+- A **meta profile** (separate from world saves) stores achievements and unlocks. At first the game contains little; discoveries open more.
+- Unlocks give **different, not stronger** content: secret techs (new dots in the radial tree), new buildings, unique units with their own traits. Nothing is a pure power-up.
+- Example triggers: reach 0% faith or 100% faith, 100 000 population, 100 000 swordsmen, find an artifact, combine two unusual things, discover a ruin.
+- Hardcore / "pure" runs can disable unlocks (open question).
+
+### 16.10 Monetization hooks (late, optional)
+Design the interfaces so that later we can add: **rewarded ads** (watch an ad for a small bonus, never breaking balance), **skins** (cosmetic), no pay-to-win. Not built before the core game works; ad SDK needs a shell (APK) update.
+
+### 16.11 Saves
+Saves are a **pause**. The world does **not** live offline. There is autosave and save on exit. No online or server features.
+
+### 16.12 Player role: find the weak spot
+- Faith (divine points) **generates slowly**, not for free. The player can only **partly help** and cannot carry the game; development depends on the settlers.
+- The skill is **observation**: finding where the settlement struggles (food, housing, defense, sickness, morale) and helping exactly there. Help at a real problem is much more effective than a random action (design: a "problem finder" overlay with indicators; targeted help gets an efficiency bonus).
+- Why the game is interesting to watch: a **story and event generator** (RimWorld), unique settlers, different outcomes every run.
+- What the player does besides that (extra ideas) is intentionally left open: see OPEN_QUESTIONS.
+
+### 16.13 Dropped from the questions
+Battery use, the number of units on weak phones and similar phone questions are **not decisions to track**; performance rules in 15.4 stay as technical guidance only.
+
+---
+
 # PART 2. ROADMAP
 
 # GodHand: план реалізації по етапах
@@ -800,6 +889,18 @@ Stage numbers are stable labels; **the build order differs from numeric order**.
 | 18 | Stage 17, 17a, 17b | faith, events, storyteller |
 | 19 | Stage 18 survival, 18b LOD finalization | LOD groundwork already exists since stages 1 and 3 |
 | 20 | Stage 19 save migration, chronicle, minimap; Stage 20 polish | save migration, not first save |
+
+**Round 4 changes (author decisions, GAME_DESIGN section 16):**
+- Stage 2b gets **start variants** (Hardcore 2 / Normal 4-6 / Easy 8-10 / Custom) and the **crash-site start** (no house).
+- Stage 3 starts at a campfire: survivors gather, make fire, then stage 5 gives the first shack.
+- Stage 5 adds **building levels 0-3 stars** and the **NPC task list** panel.
+- Stage 10 adds **items, loot drops and crafting** (monster loot opens buildings).
+- Stage 11 becomes the **radial tech tree** (only rings 1-3 specified now; space branch last).
+- Stage 16 becomes **raids and abstract factions** (no simulated rival kingdoms).
+- New stage 19b **achievements and unlocks** (meta profile). New stage 20b **rewarded ads and skins hooks** (very late).
+- Stage 17 faith generates slowly; add the **problem finder overlay** with targeted-help bonus (stage 17b).
+- Saves are pause-only: autosave and save on exit, no offline simulation.
+- Later eras are **not designed now**; each new ring/era gets its own brief when we reach it.
 
 **Cross-cutting rules for every stage:**
 1. Add a short benchmark (p95 frame time) and keep the targets from GAME_DESIGN 15.4.
@@ -1270,6 +1371,14 @@ Stage numbers are stable labels; **the build order differs from numeric order**.
 
 ---
 
+## Stage 19b. Achievements and unlocks ⬜ (English)
+
+Meta profile separate from world saves. Achievements unlock secret techs (new dots in the radial tree), buildings, unique units (different, not stronger). Example triggers: 0% or 100% faith, 100k population, 100k swordsmen, found artifact. Option to disable unlocks for pure runs. Brief later.
+
+## Stage 20b. Rewarded ads and skins hooks ⬜ (English)
+
+Interfaces only after the core game works: optional rewarded ad for a small non-breaking bonus, cosmetic skins. Needs an APK update (ad SDK, permissions). Brief later.
+
 ## Етап 19. Збереження, літопис, мінікарта ⬜
 
 _Базове збереження вже є з етапу 3. Тут: міграція версій, літопис, мінікарта, експорт seed і JSON-пресетів (локальні слоти, без мережі)._
@@ -1304,6 +1413,68 @@ _Базове збереження вже є з етапу 3. Тут: мігра
 | Поселення «застрягає» (нема дерева, нема їжі) | Планувальник перевіряє запаси і вмикає запасні варіанти; логи й діагностика «чому не будується». |
 | Ігровий баланс | Усе в JSON, правимо без нового APK. |
 | Роздутий код | Один файл = одна відповідальність; не змішуємо симуляцію й малювання. |
+
+---
+
+# PART 3. OPEN QUESTIONS
+
+# Open questions and weak spots
+
+Format: question -> suggested default (change freely). Group = where it matters. Mark answered items with `[x]`.
+Phone-specific questions (battery, unit counts on weak devices) are intentionally **not** tracked here.
+
+## A. Story and goal
+1. [ ] Does the run end when the last ship leaves, or can the player continue in a sandbox (empty planet, descendants stay)? -> End screen with history summary, then "continue as sandbox" optional.
+2. [ ] Do survivors who stay behind matter? Who boards the ship (selection drama)? -> Player/settlement picks crew; the rest remain, adds an emotional end.
+3. [ ] How is magic discovered (tech node, event, artifact, monster drop)? -> One scripted event after a research step plus a rare artifact route.
+4. [ ] Where do monsters come from in the story (native fauna, magic mutation)? -> Native fauna plus magic mutation after the first discovery.
+5. [ ] How long should a full run take (real hours)? Era length and tech cost depend on this. -> Target 6-10 real hours at x5, to be tuned by simulation.
+
+## B. Player role (the biggest open design hole)
+6. [ ] Besides the weak-spot helper role, what else does the player do minute to minute? Idle phases with slow faith can feel empty. -> Starting faith pool, small free prayers, camera and storytelling tools, challenge goals.
+7. [ ] How is a "problem" detected and displayed (icons, heat map, advisor text)? -> Indicators per settlement (food days, housing, defense, sickness, morale) plus map overlay.
+8. [ ] What is the targeted-help bonus (x2 effect? lower cost?) and how to stop abuse by creating problems? -> Reuse the panic cap rules from 15.1.
+9. [ ] Does faith depend on a specific person (prophet) or only on settlement counters? -> Counters, prophets are a booster.
+
+## C. Start, difficulty, failure
+10. [ ] Hardcore with 2 survivors can fail from one bad event. Safety net or accept? -> Accept in Hardcore; others get a short protected period.
+11. [ ] Do survivors always include one man and one woman in every variant? -> Yes for 2-person starts, mixed for larger ones.
+12. [ ] What counts as game over (all dead, last settlement lost)? Can the player restart the same seed? -> Yes, same seed restart.
+
+## D. Tech tree and buildings
+13. [ ] Final list of radial branches and how many rings? -> 8 branches, 6-8 rings (to be refined ring by ring).
+14. [ ] Cross links: how many and how strict (requires both neighbours)? -> AND-requirement for hybrid nodes, few in early rings.
+15. [ ] Can knowledge be **lost** (scientists die, library burns)? -> Yes for unwritten knowledge, schools and books protect it.
+16. [ ] Era upgrade of all buildings can create a huge task deadlock. Rules? -> Era upgrades are optional per building, planner caps simultaneous upgrades, upgrade benefits listed.
+17. [ ] Do old building forms remain usable? -> Yes, with lower efficiency.
+18. [ ] Art budget: 8 eras x classes x buildings in code-drawn pixel art. -> Palette swaps and shared silhouettes, new silhouettes only at era steps.
+
+## E. Items, loot, crafting
+19. [ ] Equipment slots per person and item quality model (memory)? -> 4 slots (weapon, armor, tool, trinket), quality 0-4, items as ids in a pool.
+20. [ ] How do items map to the six combat stats and to civilian skills? -> Items modify stats via simple additive lists in JSON.
+21. [ ] Is loot shared (storage) or owned by a person? -> Storage by default, equipment assigned by a rule.
+
+## F. Raids and threats
+22. [ ] Raid scaling: by wealth, population or time? How to avoid wiping a passive settlement? -> Storyteller with threat budget and recovery periods; difficulty setting.
+23. [ ] Can the player negotiate or bribe raiders? -> Yes, light diplomacy (ransom, tribute) in later stage.
+24. [ ] Do abstract factions have recurring identities and memory (grudges)? -> A few persistent factions per world.
+
+## G. Meta progression and monetization
+25. [ ] Do unlocks apply to all future runs by default? Do custom seeds and sandbox runs count for achievements? -> Unlocks global; sandbox/custom runs do not count.
+26. [ ] Where do rewarded ads fit without breaking balance? -> Small faith bonus or a skip of one waiting timer, max N per day.
+27. [ ] Which skins (settler outfits, building looks) and who draws them? -> Palette-based skins from `sprites.json`.
+
+## H. Technical
+28. [ ] Save format versioning, migration between versions, size limit? -> Header with version, migration functions per version.
+29. [ ] Autosave frequency and stutter-free saving? -> Sliced autosave every few game days and on pause/exit.
+30. [ ] Content pack vs shell: which of the new systems (tech tree layout, building forms) need code, which only JSON? -> Layout code in shell; nodes, forms, costs in JSON.
+31. [ ] Determinism: same seed and same player actions give the same history? -> Yes, one RNG stream per system.
+
+## I. Still open from older rounds (section 13 of the design)
+32. [x] Races: humans only; monsters are separate factions.
+33. [x] Several kingdoms: no simulated rival kingdoms; raids and abstract factions instead (16.8).
+34. [x] Multiplayer: no.
+35. [ ] Do we want day-by-day rewind or only pause and x speed? -> Only pause and speed.
 
 ---
 

@@ -52,6 +52,18 @@ Stage numbers are stable labels; **the build order differs from numeric order**.
 | 19 | Stage 18 survival, 18b LOD finalization | LOD groundwork already exists since stages 1 and 3 |
 | 20 | Stage 19 save migration, chronicle, minimap; Stage 20 polish | save migration, not first save |
 
+**Round 4 changes (author decisions, GAME_DESIGN section 16):**
+- Stage 2b gets **start variants** (Hardcore 2 / Normal 4-6 / Easy 8-10 / Custom) and the **crash-site start** (no house).
+- Stage 3 starts at a campfire: survivors gather, make fire, then stage 5 gives the first shack.
+- Stage 5 adds **building levels 0-3 stars** and the **NPC task list** panel.
+- Stage 10 adds **items, loot drops and crafting** (monster loot opens buildings).
+- Stage 11 becomes the **radial tech tree** (only rings 1-3 specified now; space branch last).
+- Stage 16 becomes **raids and abstract factions** (no simulated rival kingdoms).
+- New stage 19b **achievements and unlocks** (meta profile). New stage 20b **rewarded ads and skins hooks** (very late).
+- Stage 17 faith generates slowly; add the **problem finder overlay** with targeted-help bonus (stage 17b).
+- Saves are pause-only: autosave and save on exit, no offline simulation.
+- Later eras are **not designed now**; each new ring/era gets its own brief when we reach it.
+
 **Cross-cutting rules for every stage:**
 1. Add a short benchmark (p95 frame time) and keep the targets from GAME_DESIGN 15.4.
 2. Keep the save format versioned; a new field must not break old saves.
@@ -520,6 +532,14 @@ Stage numbers are stable labels; **the build order differs from numeric order**.
 - (дописуй тут)
 
 ---
+
+## Stage 19b. Achievements and unlocks ⬜ (English)
+
+Meta profile separate from world saves. Achievements unlock secret techs (new dots in the radial tree), buildings, unique units (different, not stronger). Example triggers: 0% or 100% faith, 100k population, 100k swordsmen, found artifact. Option to disable unlocks for pure runs. Brief later.
+
+## Stage 20b. Rewarded ads and skins hooks ⬜ (English)
+
+Interfaces only after the core game works: optional rewarded ad for a small non-breaking bonus, cosmetic skins. Needs an APK update (ad SDK, permissions). Brief later.
 
 ## Етап 19. Збереження, літопис, мінікарта ⬜
 

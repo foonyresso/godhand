@@ -8,7 +8,9 @@ You help design a **large self-playing strategy sandbox** for Android (Kotlin, 1
 The player is a god: places one central house, and a settlement of two people grows into a kingdom on its own.
 References: WorldBox (main), Warcraft 3, RimWorld, Civilization, Settlers, Black & White, Dwarf Fortress, The Sims, Cities: Skylines, Kenshi.
 
-Below are two documents: the **design** (what the game contains) and the **roadmap** (stages and build order). Some parts are still in Ukrainian; answer in **English**. In-game text will be Ukrainian.
+Below are three documents: the **design**, the **roadmap** (stages and build order) and **OPEN_QUESTIONS** (answer what you can). Some parts are still in Ukrainian; answer in **English**. In-game text will be Ukrainian.
+
+**Author decisions to respect (GAME_DESIGN section 16):** crashed-ship premise, start without a house (campfire, then shack), start variants 2 to 10 survivors, goal = survive and leave the planet (primitive rockets to hyperdrive), science plus magic, radial tech tree (center = minimal medieval, edge = futuristic/magic; only rings 1-3 specified now), buildings with 0-3 stars and era upgrades, RimWorld-style raids and **no simulated rival kingdoms**, unique settlers, loot and crafting, achievements that unlock secret techs/buildings/units (Vampire Survivors style), pause-only saves, slow faith so the player only partly helps. Do not reopen them; do not design far eras yet.
 
 **Context of this round:** ideas from rounds 1-3 are already merged (GAME_DESIGN sections 4.7, 5.7, 7.6, 8a.8, 14, 15). Section 15 holds accepted gaps, balance defaults and performance rules; section 15.5 lists rejected ideas. **Do not repeat them.** Extend, challenge, and find new holes. Do not reopen decisions the author already made (no restrictions on pairs, humans only at first, no multiplayer).
 
@@ -18,7 +20,8 @@ Below are two documents: the **design** (what the game contains) and the **roadm
 3. **Cheap performance solutions** for 5000+ units, huge maps, genealogy, pathfinding, faith, weather.
 4. **Balance:** review the numbers in GAME_DESIGN 15.3 with a quick simulation or reasoning (population growth from 2 people, food, faith income). Say which numbers break.
 5. **Detailed specs** of stages that do not have a brief yet (see `stages/`): stage 1, 2, 2b, 3a, 4, 5, 7. Use the structure: player view, rules and numbers, JSON data, simulation, performance, steps, how to check.
-6. **Answers to open questions** in GAME_DESIGN section 13 that are still open.
+6. **Answers to the open questions** in OPEN_QUESTIONS.md (reference by number). Say which defaults you disagree with. Pay special attention to group B (what the player does minute to minute): propose concrete mechanics.
+7. **Weak spots:** find holes in the story premise, radial tree, building stars/era upgrades, loot and raids.
 
 ## Answer format
 Markdown file. Headings: `## New ideas`, `## Holes`, `## Performance`, `## Balance`, `## Build order`, `## Answers`, `## Detail: Stage N`.
