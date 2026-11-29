@@ -1,8 +1,10 @@
 package com.godhand.android.ui
 
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import com.godhand.android.game.*
 
 /** Speed buttons (pause, x1, x2, x5) and the menu button. More panels arrive in later steps. */
 class Hud {
@@ -13,7 +15,7 @@ class Hud {
 
     fun layout(w: Int, h: Int) {
         for (i in 0 until 4) speedRects[i].set(w - 16f - (4 - i) * 112f + 8f, 16f, w - 16f - (4 - i) * 112f + 112f, 86f)
-        menuRect.set(16f, 60f, 176f, 130f)
+        menuRect.set(16f, 124f, 176f, 190f)
     }
 
     fun draw(c: Canvas, p: Paint, speed: Int) {
@@ -28,4 +30,43 @@ class Hud {
     }
 
     fun hitMenu(x: Float, y: Float) = menuRect.contains(x, y)
+
+    /** Wood and stone counters, top left. */
+    fun drawCounters(c: Canvas, p: Paint, sim: GameSim) {
+        UiStyle.panel(c, p, 16f, 50f, 420f, 112f)
+        p.textAlign = Paint.Align.LEFT
+        p.textSize = 30f
+        p.color = Color.rgb(222, 170, 100)
+        c.drawText("Дерево ${sim.stock[KIND_WOOD]}", 30f, 91f, p)
+        p.color = Color.rgb(200, 200, 210)
+        c.drawText("Камінь ${sim.stock[KIND_STONE]}", 230f, 91f, p)
+    }
+
+    /** One activity line per survivor, bottom left. */
+    fun drawActivity(c: Canvas, p: Paint, sim: GameSim, h: Int) {
+        val n = minOf(sim.people.count, 4)
+        if (n == 0) return
+        val top = h - 24f - n * 40f
+        UiStyle.panel(c, p, 16f, top - 10f, 640f, h - 14f)
+        p.textAlign = Paint.Align.LEFT
+        p.textSize = 26f
+        for (i in 0 until n) {
+            p.color = Color.WHITE
+            c.drawText("${sim.nameOf(i)}: ${activityText(sim.people.activity[i].toInt())}", 30f, top + 26f + i * 40f, p)
+        }
+    }
+
+    private fun activityText(a: Int): String = when (a) {
+        A_WANDER -> "гуляє біля табору"
+        A_TO_TREE -> "йде до дерева"
+        A_CHOP -> "рубає дерево"
+        A_TO_BOULDER -> "йде до валуна"
+        A_BREAK -> "розбиває валун"
+        A_CARRY -> "несе до уламків корабля"
+        A_TO_SITE -> "йде на будівництво"
+        A_BUILD -> "будує"
+        A_NO_NODES -> "поблизу нічого немає"
+        A_NO_PATH -> "не знає, як пройти"
+        else -> "чекає"
+    }
 }
