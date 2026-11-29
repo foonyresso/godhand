@@ -64,6 +64,7 @@ class People {
     val blackTile = IntArray(PERSON_CAP) { -1 }
     val blackUntil = FloatArray(PERSON_CAP)
     val reservedSince = FloatArray(PERSON_CAP)
+    val siteJob = IntArray(PERSON_CAP) { -1 } // building index being built, or -1
     // dummy walkers
     val vx = FloatArray(PERSON_CAP)
     val vy = FloatArray(PERSON_CAP)

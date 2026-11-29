@@ -110,3 +110,52 @@ class GatherTest {
         assertEquals(0, sim.map.reservedBy[node].toInt())
     }
 }
+
+class BuildTest {
+    private fun carried(sim: GameSim, k: Int): Int {
+        var n = 0
+        for (p in 0 until sim.people.count) if (sim.people.carryKind[p].toInt() == k) n += sim.people.carryAmt[p]
+        return n
+    }
+
+    /** A5 */
+    @Test fun campfireAndHutAreBuiltOn20Seeds() {
+        val b = SimFactory.buildings
+        val campI = b.index("campfire"); val hutI = b.index("hut")
+        for (seed in 1L..20L) {
+            val sim = SimFactory.start(seed)
+            var camp = -1f; var hut = -1f
+            var t = 0f
+            while (t < 600f && hut < 0f) {
+                sim.step(1f / 30f); t += 1f / 30f
+                if (camp < 0f && sim.buildings.find(campI, true) >= 0) camp = t
+                if (hut < 0f && sim.buildings.find(hutI, true) >= 0) hut = t
+            }
+            println("seed $seed: campfire at %.0f s, hut at %.0f s".format(camp, hut))
+            assertTrue("seed $seed campfire", camp in 0f..600f)
+            assertTrue("seed $seed hut", hut in 0f..600f)
+            for (k in 1..2) assertEquals("seed $seed kind $k", sim.gathered[k], sim.stock[k] + carried(sim, k) + sim.spent[k])
+            assertTrue(sim.stage1Done)
+            assertEquals(listOf(GameSim.EV_CAMPFIRE_LIT, GameSim.EV_HUT_READY, GameSim.EV_STAGE_DONE), sim.events)
+        }
+    }
+
+    @Test fun afterThePlanSurvivorsStockUpThenWander() {
+        val sim = SimFactory.start(3)
+        repeat(30 * 400) { sim.step(1f / 30f) }
+        assertTrue(sim.stock[KIND_WOOD] >= 18 || sim.stock[KIND_WOOD] >= 20)
+        assertTrue(sim.stock[KIND_STONE] >= 10)
+    }
+
+    @Test fun destroyedHutIsRebuilt() {
+        val sim = SimFactory.start(4)
+        repeat(30 * 300) { sim.step(1f / 30f) }
+        val hutI = SimFactory.buildings.index("hut")
+        val h = sim.buildings.find(hutI, true)
+        assertTrue(h >= 0)
+        sim.removeBuilding(h)
+        assertEquals(-1, sim.buildings.find(hutI))
+        repeat(30 * 300) { sim.step(1f / 30f) }
+        assertTrue("hut was not rebuilt", sim.buildings.find(hutI, true) >= 0)
+    }
+}

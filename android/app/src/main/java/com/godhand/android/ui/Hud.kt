@@ -69,4 +69,46 @@ class Hud {
         A_NO_PATH -> "не знає, як пройти"
         else -> "чекає"
     }
+
+    // ---- goals and toasts ----
+    private var toast: String? = null
+    private var toastLeft = 0f
+
+    fun showToast(text: String) { toast = text; toastLeft = 4f }
+    fun tick(dt: Float) { if (toastLeft > 0f) { toastLeft -= dt; if (toastLeft <= 0f) toast = null } }
+
+    /** Text of the current goal, from the sim state. */
+    fun goalText(sim: GameSim): String {
+        val b = sim.buildings
+        val bc = sim.bcfg
+        val camp = bc.index("campfire"); val hut = bc.index("hut")
+        fun pct(i: Int) = (b.progress[i] / b.work[i].coerceAtLeast(0.01f) * 100f).toInt().coerceIn(0, 100)
+        val campDone = b.find(camp, true) >= 0
+        val hutDone = b.find(hut, true) >= 0
+        if (sim.stage1Done && campDone && hutDone) return "Етап 1 завершено"
+        if (!campDone) {
+            val site = b.find(camp)
+            return if (site >= 0) "1. Розпалити вогнище: будівництво ${pct(site)}%"
+            else "1. Розпалити вогнище: дерево ${sim.stock[KIND_WOOD]}/${bc.types[camp].wood}"
+        }
+        val site = b.find(hut)
+        return if (site >= 0 && !hutDone) "2. Збудувати хатину: будівництво ${pct(site)}%"
+        else "2. Збудувати хатину: дерево ${sim.stock[KIND_WOOD]}/${bc.types[hut].wood}, камінь ${sim.stock[KIND_STONE]}/${bc.types[hut].stone}"
+    }
+
+    fun drawGoals(c: Canvas, p: Paint, sim: GameSim, w: Int) {
+        val text = goalText(sim)
+        UiStyle.panel(c, p, 190f, 124f, 190f + 30f + text.length * 15.5f, 190f)
+        p.textAlign = Paint.Align.LEFT
+        p.textSize = 28f
+        p.color = Color.rgb(255, 230, 150)
+        c.drawText(text, 206f, 168f, p)
+        val t = toast ?: return
+        val tw = 60f + t.length * 17f
+        UiStyle.panel(c, p, w / 2f - tw / 2f, 300f, w / 2f + tw / 2f, 370f)
+        p.textAlign = Paint.Align.CENTER
+        p.textSize = 34f
+        p.color = Color.WHITE
+        c.drawText(t, w / 2f, 345f, p)
+    }
 }

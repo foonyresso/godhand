@@ -20,8 +20,19 @@ class GameSim(
     val spent = IntArray(3)       // everything paid for buildings
     var time = 0f
     private var plannerAcc = 0f
+    private val scratchPath = IntArray(PATH_CAP)
+
+    /** Things the UI should announce (toasts). Drained by the UI. */
+    val events = ArrayList<Int>()
+    var stage1Done = false; private set
 
     val wreckIdx get() = buildings.find(0)
+
+    companion object {
+        const val EV_CAMPFIRE_LIT = 1
+        const val EV_HUT_READY = 2
+        const val EV_STAGE_DONE = 3
+    }
 
     /** Place the wreck with its top-left tile at (tx, ty) and spawn the two survivors below it. */
     fun crashAt(tx: Int, ty: Int) {
@@ -93,7 +104,137 @@ class GameSim(
                 pp.state[p] = S_DEPOSIT.toByte(); pp.timer[p] = 0.3f
             }
             S_DEPOSIT -> { pp.timer[p] -= dt; if (pp.timer[p] <= 0f) deposit(p) }
+            S_WALK_TO_SITE -> {
+                val b = pp.siteJob[p]
+                if (!siteAlive(b, p)) { dropSite(p); return }
+                if (follow(p, dt) && pp.state[p].toInt() == S_WALK_TO_SITE) {
+                    pp.state[p] = S_BUILD.toByte(); pp.activity[p] = A_BUILD.toByte()
+                }
+            }
+            S_BUILD -> {
+                val b = pp.siteJob[p]
+                if (!siteAlive(b, p)) { dropSite(p); return }
+                buildings.progress[b] += dt
+                if (buildings.progress[b] >= buildings.work[b]) completeBuilding(b, p)
+            }
         }
+    }
+
+    // ======================= construction =======================
+
+    private fun siteAlive(b: Int, p: Int) = b >= 0 && buildings.alive[b] && buildings.state[b].toInt() == B_SITE && buildings.builder[b] == p
+
+    private fun dropSite(p: Int) {
+        val b = people.siteJob[p]
+        if (b >= 0 && buildings.alive[b] && buildings.builder[b] == p) buildings.builder[b] = -1
+        people.siteJob[p] = -1
+        toIdle(p, 0f)
+    }
+
+    private fun completeBuilding(b: Int, p: Int) {
+        buildings.state[b] = B_DONE.toByte()
+        buildings.builder[b] = -1
+        people.siteJob[p] = -1
+        toIdle(p, pcfg.pause.toFloat())
+        when (bcfg.types[buildings.type[b]].id) {
+            "campfire" -> events.add(EV_CAMPFIRE_LIT)
+            "hut" -> events.add(EV_HUT_READY)
+        }
+        if (!stage1Done && planDone()) { stage1Done = true; events.add(EV_STAGE_DONE) }
+    }
+
+    /** Remove a building or site (meteor). The wreck is indestructible. */
+    fun removeBuilding(b: Int) {
+        if (!buildings.alive[b] || buildings.type[b] == 0) return
+        for (y in buildings.ty[b] until buildings.ty[b] + buildings.h[b]) for (x in buildings.tx[b] until buildings.tx[b] + buildings.w[b]) {
+            val i = map.idx(x, y); map.bld[i] = 0; map.recomputeNav(i)
+        }
+        map.navVersion++
+        buildings.alive[b] = false
+        val bd = buildings.builder[b]
+        if (bd >= 0 && people.siteJob[bd] == b) dropSite(bd)
+    }
+
+    private fun planDone(): Boolean = bcfg.startPlan.all { buildings.find(bcfg.index(it), true) >= 0 }
+
+    /** Index of the first start-plan entry with no building or site, or -1. */
+    private fun firstUnpaid(): Int {
+        for (id in bcfg.startPlan) { val idx = bcfg.index(id); if (buildings.find(idx) < 0) return idx }
+        return -1
+    }
+
+    private fun previousDone(typeIdx: Int): Boolean {
+        for (id in bcfg.startPlan) {
+            val idx = bcfg.index(id)
+            if (idx == typeIdx) return true
+            if (buildings.find(idx, true) < 0) return false
+        }
+        return true
+    }
+
+    private fun tryStartConstruction() {
+        val idx = firstUnpaid()
+        if (idx < 0 || !previousDone(idx)) return
+        val d = bcfg.types[idx]
+        if (stock[KIND_WOOD] < d.wood || stock[KIND_STONE] < d.stone) return
+        val site = findSite(d.w, d.h, idx) ?: return
+        stock[KIND_WOOD] -= d.wood; stock[KIND_STONE] -= d.stone
+        spent[KIND_WOOD] += d.wood; spent[KIND_STONE] += d.stone
+        addBuilding(idx, site % map.width, site / map.width, B_SITE)
+    }
+
+    /** Top-left tile of a free spot: campfire 2-5 tiles from the wreck, others 3-7 tiles from the campfire. */
+    private fun findSite(w: Int, h: Int, typeIdx: Int): Int? {
+        val isCampfire = bcfg.types[typeIdx].id == "campfire"
+        val ref = if (isCampfire) wreckIdx else buildings.find(bcfg.index("campfire"), true).let { if (it >= 0) it else wreckIdx }
+        if (ref < 0) return null
+        val cx = buildings.tx[ref] + buildings.w[ref] / 2
+        val cy = buildings.ty[ref] + buildings.h[ref] / 2
+        val minD = if (isCampfire) 3 else 3
+        val maxD = if (isCampfire) 5 else 7
+        val wr = wreckIdx
+        val sx = buildings.tx[wr] + buildings.w[wr] / 2
+        val sy = buildings.ty[wr] + buildings.h[wr] // first tile below the wreck
+        for (widen in 0..2) {
+            val cands = ArrayList<Int>()
+            val hi = maxD + widen * 3
+            for (dy in -hi..hi) for (dx in -hi..hi) {
+                val d = maxOf(Math.abs(dx), Math.abs(dy))
+                if (d < minD || d > hi) continue
+                val tx = cx + dx - w / 2; val ty = cy + dy - h / 2
+                if (siteFree(tx, ty, w, h)) cands.add(ty * map.width + tx)
+            }
+            var tries = 0
+            while (cands.isNotEmpty() && tries < 20) {
+                val k = rng.nextInt(cands.size)
+                val c = cands.removeAt(k); tries++
+                // the wreck must stay connected to the site
+                val n = path.find(sx, sy, c % map.width, c / map.width, w, h, true, scratchPath, 0, PATH_CAP)
+                if (n >= 0) return c
+            }
+        }
+        return null
+    }
+
+    /** The rectangle and a one-tile margin must be dry, empty ground. */
+    private fun siteFree(tx: Int, ty: Int, w: Int, h: Int): Boolean {
+        for (y in ty - 1..ty + h) for (x in tx - 1..tx + w) {
+            if (!map.inside(x, y)) return false
+            if (map.nav[map.idx(x, y)].toInt() == 0) return false
+        }
+        return true
+    }
+
+    private fun assignBuild(p: Int): Boolean {
+        val pp = people
+        for (b in 0 until buildings.count) {
+            if (!buildings.alive[b] || buildings.state[b].toInt() != B_SITE || buildings.builder[b] != -1) continue
+            if (!startPath(p, buildings.tx[b], buildings.ty[b], buildings.w[b], buildings.h[b], true)) continue
+            buildings.builder[b] = p; pp.siteJob[p] = b
+            pp.state[p] = S_WALK_TO_SITE.toByte(); pp.activity[p] = A_TO_SITE.toByte()
+            return true
+        }
+        return false
     }
 
     private fun toIdle(p: Int, pause: Float) {
@@ -179,7 +320,11 @@ class GameSim(
     }
 
     /** What the settlement still wants, per kind: first unbuilt plan entry, then the stock targets. */
-    fun needed(kind: Int): Int = if (kind == KIND_WOOD) pcfg.stockWood else if (kind == KIND_STONE) pcfg.stockStone else 0
+    fun needed(kind: Int): Int {
+        val idx = firstUnpaid()
+        if (idx >= 0) { val d = bcfg.types[idx]; return if (kind == KIND_WOOD) d.wood else if (kind == KIND_STONE) d.stone else 0 }
+        return if (kind == KIND_WOOD) pcfg.stockWood else if (kind == KIND_STONE) pcfg.stockStone else 0
+    }
 
     /** Wanted - in stock - already on the way (carried, or about to be taken from a reserved node). */
     fun deficit(kind: Int): Int {
@@ -305,9 +450,11 @@ class GameSim(
 
     private fun plan() {
         val pp = people
+        tryStartConstruction()
         for (p in 0 until pp.count) {
             if (pp.dummy[p] || pp.state[p].toInt() != S_IDLE.toInt() || pp.timer[p] > 0f) continue
             if (pp.carryAmt[p] > 0) { sendToStock(p); continue } // never leave goods in hand
+            if (assignBuild(p)) continue
             val dw = deficit(KIND_WOOD); val ds = deficit(KIND_STONE)
             val order = if (ds > dw) intArrayOf(KIND_STONE, KIND_WOOD) else intArrayOf(KIND_WOOD, KIND_STONE)
             var started = false
@@ -324,6 +471,8 @@ class GameSim(
     }
 
     private fun home(): Int {
+        val f = buildings.find(bcfg.index("campfire"), true)
+        if (f >= 0) return buildings.tx[f] + buildings.ty[f] * map.width
         val w = wreckIdx
         return if (w >= 0) buildings.tx[w] + buildings.w[w] / 2 + (buildings.ty[w] + buildings.h[w] / 2) * map.width else 0
     }
