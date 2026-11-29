@@ -90,7 +90,7 @@ class GameView(context: Context, private val updater: Updater, private val onExi
         val i = items.indices.firstOrNull { menuRects[it].contains(sx, sy) } ?: return
         when (items[i]) {
             Item.CONTINUE -> session?.let { show(it) }
-            Item.NEW -> { val p = PlayScreen(context, updater, Content.config!!) { showMenu() }; session = p; show(p) }
+            Item.NEW -> Content.config?.let { cfg -> val p = PlayScreen(context, updater, cfg) { showMenu() }; session = p; show(p) }
             Item.ARENA -> {
                 val a = arena ?: ArenaScreen(context, updater) { showMenu() }.also { arena = it }
                 show(a)

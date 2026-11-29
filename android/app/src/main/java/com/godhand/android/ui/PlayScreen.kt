@@ -20,6 +20,8 @@ import com.godhand.android.render.FrameStats
 import com.godhand.android.render.MapRenderer
 import com.godhand.android.render.WorldView
 
+private const val METEOR_RADIUS = 8
+
 /** Нова гра: вибір місця аварії, потім сама симуляція. */
 class PlayScreen(
     context: Context, private val updater: Updater, private val config: LoadedConfig, private val goMenu: () -> Unit,
@@ -49,8 +51,13 @@ class PlayScreen(
     private val randomBtn = RectF()
     private val confirmBtn = RectF()
 
-    // arrival effects (real time)
+    // arrival and meteor effects (real time)
     private var fxT = 99f
+    private var shakeT = 99f
+    private val meteorX = FloatArray(8)
+    private val meteorY = FloatArray(8)
+    private val meteorAge = FloatArray(8) { 99f }
+    private var meteorNext = 0
 
     private val gestures = CameraGestures(context, cam) { x, y -> onTap(x, y) }
 
@@ -68,6 +75,8 @@ class PlayScreen(
     override fun update(dt: Float) {
         if (dt > 0f) { fps += (1f / dt - fps) * 0.05f; stats.add(dt * 1000f) }
         fxT += dt
+        shakeT += dt
+        for (k in 0 until 8) if (meteorAge[k] < 20f) meteorAge[k] += dt
         val s = sim ?: return
         clock.advance(dt) { s.step(it) }
         drainDirty()
@@ -94,6 +103,11 @@ class PlayScreen(
             if (sim != null) {
                 val sp = hud.hitSpeed(e.x, e.y)
                 if (sp >= 0) { clock.speed = sp; return }
+                if (hud.hitMeteor(e.x, e.y)) { hud.meteorArmed = !hud.meteorArmed; return }
+                if (hud.hitStress(e.x, e.y)) {
+                    sim?.spawnDummies(1000, (cam.x / TILE).toInt(), (cam.y / TILE).toInt()); return
+                }
+                if (hud.hitClearStress(e.x, e.y)) { sim?.clearDummies(); return }
             } else {
                 if (randomBtn.contains(e.x, e.y)) { randomSpot(); return }
                 if (confirmBtn.contains(e.x, e.y)) { confirm(); return }
@@ -103,7 +117,19 @@ class PlayScreen(
     }
 
     private fun onTap(sx: Float, sy: Float) {
-        if (sim != null) return
+        val s = sim
+        if (s != null) {
+            if (!hud.meteorArmed) return
+            val tx = (cam.toWorldX(sx) / TILE).toInt()
+            val ty = (cam.toWorldY(sy) / TILE).toInt()
+            if (!map.inside(tx, ty)) return
+            s.destroyArea(tx, ty, METEOR_RADIUS)
+            meteorX[meteorNext] = (tx + 0.5f) * TILE; meteorY[meteorNext] = (ty + 0.5f) * TILE
+            meteorAge[meteorNext] = 0f; meteorNext = (meteorNext + 1) % 8
+            shakeT = 0f
+            hud.meteorArmed = false
+            return
+        }
         val tx = (cam.toWorldX(sx) / TILE).toInt()
         val ty = (cam.toWorldY(sy) / TILE).toInt()
         if (!map.inside(tx, ty)) return
@@ -150,7 +176,8 @@ class PlayScreen(
 
     override fun draw(c: Canvas) {
         c.drawColor(Color.rgb(20, 40, 70))
-        val shake = if (fxT < 0.6f) (1f - fxT / 0.6f) * 10f else 0f
+        val sh = minOf(fxT, shakeT)
+        val shake = if (sh < 0.6f) (1f - sh / 0.6f) * 10f else 0f
         c.save()
         c.translate(w / 2f + (Math.sin(fxT * 90.0).toFloat()) * shake, h / 2f + (Math.cos(fxT * 77.0).toFloat()) * shake)
         c.scale(cam.zoom, cam.zoom)
@@ -162,6 +189,7 @@ class PlayScreen(
             if (renderer.overviewMode) wv.drawDots(c, cam)
             renderer.drawObjects(c, cam, wv)
             drawSmoke(c)
+            drawMeteors(c)
         } else {
             renderer.drawObjects(c, cam)
             drawMark(c)
@@ -179,6 +207,25 @@ class PlayScreen(
         c.drawCircle(cx, cy, 4f * TILE, paint)
         c.drawLine(cx - 24f, cy, cx + 24f, cy, paint)
         c.drawLine(cx, cy - 24f, cx, cy + 24f, paint)
+    }
+
+    private fun drawMeteors(c: Canvas) {
+        paint.style = Paint.Style.FILL
+        for (k in 0 until 8) {
+            val a = meteorAge[k]
+            if (a >= 12f) continue
+            val rMax = METEOR_RADIUS * TILE.toFloat()
+            if (a < 0.7f) {
+                val f = a / 0.7f
+                paint.color = Color.argb(((1f - f) * 210).toInt(), 255, 150, 40)
+                c.drawCircle(meteorX[k], meteorY[k], rMax * (0.3f + 0.7f * f), paint)
+                paint.color = Color.argb(((1f - f) * 230).toInt(), 255, 240, 170)
+                c.drawCircle(meteorX[k], meteorY[k], rMax * 0.5f * (0.3f + 0.7f * f), paint)
+            }
+            // a scorch mark that fades away
+            paint.color = Color.argb(((1f - a / 12f) * 90).toInt(), 20, 14, 10)
+            c.drawCircle(meteorX[k], meteorY[k], rMax * 0.75f, paint)
+        }
     }
 
     private fun drawSmoke(c: Canvas) {
@@ -202,10 +249,11 @@ class PlayScreen(
         val gcPerMin = if (minutes > 0.05) (gcCount() - gcStart) / minutes else 0.0
         val heapMb = (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576
         c.drawText(
-            "seed $seed  x%.2f  FPS ${fps.toInt()}  p95 %.1f мс  GC %.1f/хв  чанки ${renderer.cachedChunks}/24 %s  купа $heapMb МБ"
-                .format(cam.zoom, stats.p95(), gcPerMin, if (renderer.overviewMode) "огляд" else "тайли"), 20f, 36f, paint)
+            "seed $seed  x%.2f  FPS ${fps.toInt()}  p95 %.1f мс  GC %.1f/хв  чанки ${renderer.cachedChunks}/24 %s  купа $heapMb МБ  рейс %.1f с"
+                .format(cam.zoom, stats.p95(), gcPerMin, if (renderer.overviewMode) "огляд" else "тайли", sim?.averageTripSeconds() ?: 0f), 20f, 36f, paint)
         config.warnings.firstOrNull()?.let { paint.color = Color.rgb(255, 200, 80); c.drawText(it, 20f, 170f, paint) }
         hud.draw(c, paint, clock.speed)
+        sim?.let { hud.drawTools(c, paint, it.dummyCount) }
         sim?.let { hud.drawCounters(c, paint, it); hud.drawActivity(c, paint, it, h); hud.drawGoals(c, paint, it, w) }
         if (sim == null) drawChooser(c)
         paint.textAlign = Paint.Align.CENTER

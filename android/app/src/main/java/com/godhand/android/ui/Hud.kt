@@ -10,12 +10,19 @@ import com.godhand.android.game.*
 class Hud {
     private val speedRects = Array(4) { RectF() }
     private val menuRect = RectF()
+    private val meteorRect = RectF()
+    private val stressRect = RectF()
+    private val clearStressRect = RectF()
+    var meteorArmed = false
     private val speeds = intArrayOf(0, 1, 2, 5)
     private val labels = arrayOf("II", "x1", "x2", "x5")
 
     fun layout(w: Int, h: Int) {
         for (i in 0 until 4) speedRects[i].set(w - 16f - (4 - i) * 112f + 8f, 16f, w - 16f - (4 - i) * 112f + 112f, 86f)
         menuRect.set(16f, 124f, 176f, 190f)
+        meteorRect.set(w - 336f, h - 96f, w - 16f, h - 16f)
+        stressRect.set(w - 336f, 96f, w - 176f, 156f)
+        clearStressRect.set(w - 168f, 96f, w - 16f, 156f)
     }
 
     fun draw(c: Canvas, p: Paint, speed: Int) {
@@ -30,6 +37,15 @@ class Hud {
     }
 
     fun hitMenu(x: Float, y: Float) = menuRect.contains(x, y)
+    fun hitMeteor(x: Float, y: Float) = meteorRect.contains(x, y)
+    fun hitStress(x: Float, y: Float) = stressRect.contains(x, y)
+    fun hitClearStress(x: Float, y: Float) = clearStressRect.contains(x, y)
+
+    fun drawTools(c: Canvas, p: Paint, dummies: Int) {
+        UiStyle.button(c, p, meteorRect, "Метеорит", active = meteorArmed, size = 32f)
+        UiStyle.button(c, p, stressRect, "+1000 ходоків", size = 22f)
+        UiStyle.button(c, p, clearStressRect, if (dummies > 0) "Прибрати $dummies" else "Прибрати", size = 22f)
+    }
 
     /** Wood and stone counters, top left. */
     fun drawCounters(c: Canvas, p: Paint, sim: GameSim) {
@@ -44,7 +60,7 @@ class Hud {
 
     /** One activity line per survivor, bottom left. */
     fun drawActivity(c: Canvas, p: Paint, sim: GameSim, h: Int) {
-        val n = minOf(sim.people.count, 4)
+        val n = minOf(sim.realCount, 4)
         if (n == 0) return
         val top = h - 24f - n * 40f
         UiStyle.panel(c, p, 16f, top - 10f, 640f, h - 14f)
