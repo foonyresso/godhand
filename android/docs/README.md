@@ -5,7 +5,7 @@
 | File | What |
 |---|---|
 | `GAME_DESIGN.md` | what the game contains; section 15 holds round 3 decisions and balance |
-| `ROADMAP.md` | stages and the **build order** |
-| `stages/` | one brief per stage (template inside) |
+| `ROADMAP.md` | the feature catalogue ("RM n" stages); its old build order is superseded |
+| `stages/` | **the build plan**: `README.md` is the index, one file per development stage (Stage 1 in detail), template inside |
 | `answers/` | raw answers of other AIs: `ANSWER_<model>_round<N>.md` |
 | `BRIEF.md` | generated brief for other AIs (`sh make_brief.sh <round>`) |

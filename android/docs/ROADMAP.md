@@ -2,6 +2,8 @@
 
 Повний опис гри: [GAME_DESIGN.md](GAME_DESIGN.md). Тут лише **порядок робіт**.
 
+> **Update 2026-11-29 (English, by language rule).** The order of work now lives in [stages/README.md](stages/README.md): 20 small vertical-slice **development stages**, Stage 1 ("Crash site") in detail. This file stays the **feature catalogue**: stage numbers below are called **RM n** in the new files. The "Build order" table below is **superseded** by `stages/README.md`; keep it only as history.
+
 **Правила етапів:**
 - Кожен етап **малий і самодостатній**: після нього гра запускається, щось нове видно й можна перевірити.
 - Один етап = один PR (іноді 2–3 маленьких).
@@ -25,9 +27,9 @@
 
 ---
 
-## Build order (round 3, English)
+## Build order (round 3, English) — superseded by [stages/README.md](stages/README.md)
 
-Stage numbers are stable labels; **the build order differs from numeric order**. Adopted from GPT-6 round 3 review.
+Stage numbers are stable labels; **the build order differs from numeric order**. Adopted from GPT-6 round 3 review. *Superseded on 2026-11-29: the table below is the old order; the current order is in `stages/README.md`.*
 
 | # | Stage | Note |
 |---|---|---|
@@ -38,7 +40,7 @@ Stage numbers are stable labels; **the build order differs from numeric order**.
 | 5 | 3a Day/night, seasons, weather | before food; weather limited to 3-4 types at first |
 | 6 | Stage 4: gathering and storage | + resource reservation, storage capacity |
 | 7 | Stage 5: construction and planner | 3-4 building types first; planner tasks need reason/deadline/cancel; "why not built" panel |
-| 8 | 4a Food, fields, livestock | split in sub-steps (see stages/04a-food.md) |
+| 8 | 4a Food, fields, livestock | split in sub-steps (see stages/feature-briefs/rm04a-food.md) |
 | 9 | Stage 7: families and children | basic families right after housing; full genealogy UI later |
 | 10 | Stage 6: roads | flow fields for shared goals; needed before big settlements |
 | 11 | Stage 8: person card and family tree | UI step |
@@ -170,7 +172,7 @@ Stage numbers are stable labels; **the build order differs from numeric order**.
 
 ## Етап 3. Двоє людей і побут ⬜
 
-Детальний бриф: [stages/03-two-people.md](stages/03-two-people.md). Додатково: фіксований крок симуляції, AI-кошики (16 груп), **мінімальне збереження/завантаження**.
+Детальний бриф: [stages/feature-briefs/rm03-two-people.md](stages/feature-briefs/rm03-two-people.md). Додатково: фіксований крок симуляції, AI-кошики (16 груп), **мінімальне збереження/завантаження**.
 
 **Мета:** з будинку виходять чоловік і жінка, живуть самі.
 - Новий тип `Person` (SoA): стать, вік, ім'я, вічний id, настрій.
@@ -219,7 +221,7 @@ Stage numbers are stable labels; **the build order differs from numeric order**.
 
 ## Етап 4а. Їжа: полювання, посіви, худоба ⬜
 
-Детальний бриф: [stages/04a-food.md](stages/04a-food.md).
+Детальний бриф: [stages/feature-briefs/rm04a-food.md](stages/feature-briefs/rm04a-food.md).
 
 **Мета:** їжа росте від ягід до ферм.
 - Види їжі, лічильник запасу, споживання агрегатно.
