@@ -9,6 +9,8 @@ echo; echo "---"; echo; echo "# PART 1. DESIGN DOCUMENT"; echo
 cat GAME_DESIGN.md
 echo; echo "---"; echo; echo "# PART 2. ROADMAP"; echo
 cat ROADMAP.md
+echo; echo "---"; echo; echo "# PART 3. OPEN QUESTIONS"; echo
+cat OPEN_QUESTIONS.md
 echo; echo "---"; echo
 cat brief_footer.md
 } | sed "s/__ROUND__/$ROUND/g" > BRIEF.md
