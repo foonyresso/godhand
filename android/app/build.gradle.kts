@@ -44,4 +44,8 @@ android {
 
 dependencies {
     implementation("androidx.core:core:1.13.1")
+    // Тести на JVM: пакет game не має android.* і гониться за секунди. org.json потрібен справжній:
+    // у юніт-тестах android.jar дає лише заглушки.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
