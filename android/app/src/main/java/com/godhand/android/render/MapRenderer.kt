@@ -16,6 +16,11 @@ import com.godhand.android.game.TILE
  * at most [MAX_CHUNKS]. Far zoom: one pixel per tile overview. No allocation per frame.
  */
 class MapRenderer(private val map: GameMap, art: ArtConfig) {
+    private val atlas = WorldAtlas(art)
+    private val treeFrames = atlas.frames("tree")
+    private val boulderFrames = atlas.frames("boulder")
+    private val aSrcTree = Array(treeFrames) { atlas.rect("tree", it) }
+    private val aSrcBoulder = Array(boulderFrames) { atlas.rect("boulder", it) }
     companion object { const val MAX_CHUNKS = 24; const val BAKES_PER_FRAME = 2 }
 
     private val bake = GroundBake(map, art)
@@ -41,7 +46,40 @@ class MapRenderer(private val map: GameMap, art: ArtConfig) {
     }
 
     /** Call when a tile's overview colour changes (an object disappears). */
-    fun setOverviewPixel(x: Int, y: Int, argb: Int) = overview.setPixel(x, y, argb)
+    fun refreshOverviewPixel(x: Int, y: Int) = overview.setPixel(x, y, bake.overviewColor(map.idx(x, y)))
+
+    /** Draws trees and boulders of the visible tile rectangle, row by row (bottom rows over top rows). */
+    fun drawObjects(c: Canvas, cam: Camera, hook: RowHook? = null) {
+        if (overviewMode) return
+        val hw = cam.viewW / 2f / cam.zoom
+        val hh = cam.viewH / 2f / cam.zoom
+        val x0 = ((cam.x - hw) / TILE).toInt().coerceIn(0, map.width - 1)
+        val x1 = ((cam.x + hw) / TILE).toInt().coerceIn(0, map.width - 1)
+        val y0 = ((cam.y - hh) / TILE).toInt().coerceIn(0, map.height - 1)
+        // trees are two tiles tall, so rows just below the screen still show their crowns
+        val y1 = (((cam.y + hh) / TILE).toInt() + 2).coerceIn(0, map.height - 1)
+        val seed = map.seed.toInt()
+        for (ty in y0..y1) {
+            val base = ty * map.width
+            for (tx in x0..x1) {
+                val o = map.obj[base + tx].toInt()
+                if (o == 0) continue
+                val v = (com.godhand.android.game.Noise.hash(tx, ty, seed) ushr 5)
+                val left = tx * TILE.toFloat()
+                val bottom = (ty + 1) * TILE.toFloat()
+                if (o == 1) {
+                    dst.set(left, bottom - 32f, left + 16f, bottom)
+                    c.drawBitmap(atlas.bitmap, aSrcTree[v % treeFrames], dst, pixelPaint)
+                } else {
+                    dst.set(left, bottom - 16f, left + 16f, bottom)
+                    c.drawBitmap(atlas.bitmap, aSrcBoulder[v % boulderFrames], dst, pixelPaint)
+                }
+            }
+            hook?.drawRow(c, ty)
+        }
+    }
+
+    fun interface RowHook { fun drawRow(c: Canvas, row: Int) }
 
     private fun visible(key: Int): Boolean {
         val cx = key % map.chunksX; val cy = key / map.chunksX

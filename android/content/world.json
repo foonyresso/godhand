@@ -5,6 +5,7 @@
     {"id": "shallow_water", "walkable": false, "colors": ["#2f6fb0", "#3478ba", "#2c68a8"]},
     {"id": "sand",          "walkable": true,  "colors": ["#d8c58a", "#cfbb80", "#e0cf96"]},
     {"id": "grass",         "walkable": true,  "colors": ["#42764a", "#3a6c42", "#4e844e", "#467a4c"]},
+    {"id": "scorched",      "walkable": true,  "colors": ["#33302b", "#2b2622"]},
     {"id": "mountain",      "walkable": false, "colors": ["#6e6a66", "#7a7672", "#625e5a"]}
   ],
   "objects": [

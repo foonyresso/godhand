@@ -22,7 +22,7 @@ class WorldConfig(
 
     companion object {
         const val FILE = "world.json"
-        val REQUIRED_GROUND = listOf("deep_water", "shallow_water", "sand", "grass", "mountain")
+        val REQUIRED_GROUND = listOf("deep_water", "shallow_water", "sand", "grass", "scorched", "mountain")
         val REQUIRED_OBJECTS = listOf("tree", "boulder")
 
         fun parse(text: String): WorldConfig {

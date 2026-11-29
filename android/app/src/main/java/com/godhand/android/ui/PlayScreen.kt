@@ -58,6 +58,11 @@ class PlayScreen(
         c.scale(cam.zoom, cam.zoom)
         c.translate(-cam.x, -cam.y)
         renderer.draw(c, cam)
+        renderer.drawObjects(c, cam)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 3f / cam.zoom
+        paint.color = Color.GREEN
+        c.drawCircle((map.landingX + 0.5f) * TILE, (map.landingY + 0.5f) * TILE, 3f * TILE, paint) // temporary: default landing
         c.restore()
         paint.style = Paint.Style.FILL
         paint.textAlign = Paint.Align.LEFT
