@@ -71,6 +71,13 @@ class PlayScreen(
         val s = sim ?: return
         clock.advance(dt) { s.step(it) }
         drainDirty()
+        hud.tick(dt)
+        for (e in s.events) hud.showToast(when (e) {
+            GameSim.EV_CAMPFIRE_LIT -> "Вогнище горить"
+            GameSim.EV_HUT_READY -> "Перший притулок готовий"
+            else -> "Етап 1 завершено"
+        })
+        s.events.clear()
     }
 
     private fun drainDirty() {
@@ -199,7 +206,7 @@ class PlayScreen(
                 .format(cam.zoom, stats.p95(), gcPerMin, if (renderer.overviewMode) "огляд" else "тайли"), 20f, 36f, paint)
         config.warnings.firstOrNull()?.let { paint.color = Color.rgb(255, 200, 80); c.drawText(it, 20f, 170f, paint) }
         hud.draw(c, paint, clock.speed)
-        sim?.let { hud.drawCounters(c, paint, it); hud.drawActivity(c, paint, it, h) }
+        sim?.let { hud.drawCounters(c, paint, it); hud.drawActivity(c, paint, it, h); hud.drawGoals(c, paint, it, w) }
         if (sim == null) drawChooser(c)
         paint.textAlign = Paint.Align.CENTER
         paint.textSize = 24f
