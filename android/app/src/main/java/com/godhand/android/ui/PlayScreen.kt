@@ -199,6 +199,7 @@ class PlayScreen(
                 .format(cam.zoom, stats.p95(), gcPerMin, if (renderer.overviewMode) "огляд" else "тайли"), 20f, 36f, paint)
         config.warnings.firstOrNull()?.let { paint.color = Color.rgb(255, 200, 80); c.drawText(it, 20f, 170f, paint) }
         hud.draw(c, paint, clock.speed)
+        sim?.let { hud.drawCounters(c, paint, it); hud.drawActivity(c, paint, it, h) }
         if (sim == null) drawChooser(c)
         paint.textAlign = Paint.Align.CENTER
         paint.textSize = 24f

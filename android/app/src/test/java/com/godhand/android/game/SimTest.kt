@@ -61,3 +61,52 @@ class SimTest {
         assertEquals(0, n)
     }
 }
+
+class GatherTest {
+    private fun carried(sim: GameSim, k: Int): Int {
+        var n = 0
+        for (p in 0 until sim.people.count) if (sim.people.carryKind[p].toInt() == k) n += sim.people.carryAmt[p]
+        return n
+    }
+
+    @Test fun gathersToTargetsAndConservesResources() {
+        for (seed in 1L..10L) {
+            val sim = SimFactory.start(seed)
+            var t = 0f
+            while (t < 600f && (sim.stock[KIND_WOOD] < 20 || sim.stock[KIND_STONE] < 10)) { sim.step(1f / 30f); t += 1f / 30f }
+            assertTrue("seed $seed wood ${sim.stock[KIND_WOOD]} stone ${sim.stock[KIND_STONE]} after $t s",
+                sim.stock[KIND_WOOD] >= 20 && sim.stock[KIND_STONE] >= 10)
+            for (k in 1..2) assertEquals("seed $seed kind $k", sim.gathered[k], sim.stock[k] + carried(sim, k) + sim.spent[k])
+        }
+    }
+
+    /** A4 */
+    @Test fun noTwoWorkersHoldTheSameNode() {
+        val sim = SimFactory.start(5)
+        repeat(30 * 120) {
+            sim.step(1f / 30f)
+            val held = HashSet<Int>()
+            for (p in 0 until sim.people.count) {
+                val t = sim.people.jobTile[p]
+                if (t >= 0) {
+                    assertTrue("node $t held twice", held.add(t))
+                    assertEquals(p + 1, sim.map.reservedBy[t].toInt())
+                }
+            }
+        }
+    }
+
+    @Test fun destroyedNodeIsReleasedAndWorkerRecovers() {
+        val sim = SimFactory.start(5)
+        // run until somebody has a node, then delete it under their feet
+        var victim = -1
+        var steps = 0
+        while (victim < 0 && steps < 30 * 60) { sim.step(1f / 30f); steps++; for (p in 0 until 2) if (sim.people.jobTile[p] >= 0) victim = p }
+        assertTrue(victim >= 0)
+        val node = sim.people.jobTile[victim]
+        sim.map.setObject(node % sim.map.width, node / sim.map.width, 0, 0)
+        repeat(30 * 2) { sim.step(1f / 30f) }
+        assertTrue("worker still holds the vanished node", sim.people.jobTile[victim] != node)
+        assertEquals(0, sim.map.reservedBy[node].toInt())
+    }
+}
