@@ -1,20 +1,19 @@
 package com.godhand.android.ui
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RectF
 import android.view.MotionEvent
 import com.godhand.android.Screen
 import com.godhand.android.Updater
 import com.godhand.android.content.LoadedConfig
 import com.godhand.android.game.GameMap
-import com.godhand.android.game.Noise
 import com.godhand.android.game.TILE
 import com.godhand.android.game.WorldGen
 import com.godhand.android.render.Camera
+import com.godhand.android.render.FrameStats
+import com.godhand.android.render.MapRenderer
 
 /** Нова гра на карті. Крок 1b: лише земля, камера і рядок налагодження. */
 class PlayScreen(
@@ -24,8 +23,10 @@ class PlayScreen(
     private val map: GameMap = WorldGen.generate(config.world, seed)
     private val cam = Camera(map.width * TILE.toFloat(), map.height * TILE.toFloat(), strict = true)
     private val gestures = CameraGestures(context, cam) { _, _ -> }
-    private val ground: Bitmap = buildGround()
-    private val dst = RectF(0f, 0f, cam.worldW, cam.worldH)
+    private val renderer = MapRenderer(map, config.art)
+    private val stats = FrameStats()
+    private var gcStart = gcCount()
+    private var gcStamp = System.nanoTime()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pixelPaint = Paint().apply { isFilterBitmap = false; isAntiAlias = false; isDither = false }
     private var w = 0
@@ -33,16 +34,7 @@ class PlayScreen(
     private var fps = 60f
     private var sized = false
 
-    private fun buildGround(): Bitmap {
-        val px = IntArray(map.size)
-        val cs = config.world.ground
-        for (y in 0 until map.height) for (x in 0 until map.width) {
-            val i = y * map.width + x
-            val cols = cs[map.ground[i].toInt()].colors
-            px[i] = cols[(Noise.hash(x, y, seed.toInt()) ushr 4) % cols.size]
-        }
-        return Bitmap.createBitmap(px, map.width, map.height, Bitmap.Config.ARGB_8888)
-    }
+    private fun gcCount(): Long = try { android.os.Debug.getRuntimeStat("art.gc.gc-count").toLong() } catch (e: Exception) { 0L }
 
     override fun resize(w: Int, h: Int) {
         this.w = w; this.h = h
@@ -51,7 +43,7 @@ class PlayScreen(
     }
 
     override fun update(dt: Float) {
-        if (dt > 0f) fps += (1f / dt - fps) * 0.05f
+        if (dt > 0f) { fps += (1f / dt - fps) * 0.05f; stats.add(dt * 1000f) }
     }
 
     override fun onTouch(e: MotionEvent) {
@@ -65,13 +57,18 @@ class PlayScreen(
         c.translate(w / 2f, h / 2f)
         c.scale(cam.zoom, cam.zoom)
         c.translate(-cam.x, -cam.y)
-        c.drawBitmap(ground, null, dst, pixelPaint)
+        renderer.draw(c, cam)
         c.restore()
         paint.style = Paint.Style.FILL
         paint.textAlign = Paint.Align.LEFT
         paint.textSize = 26f
         paint.color = Color.WHITE
-        c.drawText("seed $seed  zoom %.2f  FPS ${fps.toInt()}".format(cam.zoom), 20f, 40f, paint)
+        val minutes = (System.nanoTime() - gcStamp) / 6e10
+        val gcPerMin = if (minutes > 0.05) (gcCount() - gcStart) / minutes else 0.0
+        val heapMb = (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576
+        c.drawText(
+            "seed $seed  zoom %.2f  FPS ${fps.toInt()}  p95 %.1f ms  GC %.1f/min  chunks ${renderer.cachedChunks}/24 %s  heap $heapMb MB"
+                .format(cam.zoom, stats.p95(), gcPerMin, if (renderer.overviewMode) "overview" else "tiles"), 20f, 40f, paint)
         config.warnings.firstOrNull()?.let { paint.color = Color.rgb(255, 200, 80); c.drawText(it, 20f, 160f, paint) }
         paint.color = Color.argb(200, 30, 30, 40)
         c.drawRoundRect(16f, 60f, 176f, 130f, 16f, 16f, paint)
