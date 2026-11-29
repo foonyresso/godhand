@@ -7,7 +7,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.view.MotionEvent
 import com.godhand.android.Screen
-import com.godhand.android.Updater
+import com.godhand.android.api.UpdateApi
+import com.godhand.android.api.UpdateState
 import com.godhand.android.content.LoadedConfig
 import com.godhand.android.game.GameMap
 import com.godhand.android.game.GameSim
@@ -24,7 +25,7 @@ private const val METEOR_RADIUS = 8
 
 /** Нова гра: вибір місця аварії, потім сама симуляція. */
 class PlayScreen(
-    context: Context, private val updater: Updater, private val config: LoadedConfig, private val goMenu: () -> Unit,
+    context: Context, private val updater: UpdateApi, private val config: LoadedConfig, private val goMenu: () -> Unit,
 ) : Screen {
     private val seed = System.currentTimeMillis() and 0xffffffL
     private val map: GameMap = WorldGen.generate(config.world, seed)

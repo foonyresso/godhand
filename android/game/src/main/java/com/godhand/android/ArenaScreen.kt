@@ -1,5 +1,7 @@
 package com.godhand.android
 
+import com.godhand.android.api.UpdateApi
+import com.godhand.android.api.UpdateState
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -17,7 +19,7 @@ import kotlin.math.sqrt
 enum class Tool(val label: String) { BLUE("Дім синіх"), RED("Дім червоних"), METEOR("Метеорит") }
 
 /** Старий бій двох армій на плоскому полі. Код перенесено з GameView без змін у поведінці. */
-class ArenaScreen(context: Context, private val updater: Updater, private val goMenu: () -> Unit) : Screen {
+class ArenaScreen(context: Context, private val updater: UpdateApi, private val goMenu: () -> Unit) : Screen {
 
     private val world = World()
     private var tool = Tool.BLUE
@@ -297,7 +299,7 @@ class ArenaScreen(context: Context, private val updater: Updater, private val go
         c.drawRoundRect(updateBtn, 16f, 16f, paint)
         paint.color = Color.WHITE
         paint.textSize = 28f
-        c.drawText("Оновити (v${BuildConfig.VERSION_CODE})", updateBtn.centerX(), updateBtn.centerY() + 10f, paint)
+        c.drawText("Оновити (v${GameContent.shellVersion})", updateBtn.centerX(), updateBtn.centerY() + 10f, paint)
         paint.textAlign = Paint.Align.LEFT
         paint.textSize = 30f
         paint.color = blue
