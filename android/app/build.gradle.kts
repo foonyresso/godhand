@@ -17,8 +17,8 @@ android {
         versionName = "0.$code"
     }
     buildFeatures { buildConfig = true }
-    // Вбудована копія контент-пакета (units.json, sprites.json) лежить в android/content
-    sourceSets { getByName("main") { assets.srcDir("../content") } }
+    // Вбудована копія контент-пакета (JSON) лежить в android/content, вбудований код гри (game.apk) генерується
+    sourceSets { getByName("main") { assets.srcDir("../content"); assets.srcDir(layout.buildDirectory.dir("generated/gameAssets")) } }
 
     // Один і той самий ключ для кожної збірки, інакше Android не поставить оновлення поверх.
     // Свій ключ можна підставити через змінні середовища (GitHub Secrets).
@@ -42,10 +42,18 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 
+// Кладемо зібраний код гри в assets як вбудовану копію: свіжий APK завжди працює без мережі
+val embedGame = tasks.register<Copy>("embedGame") {
+    dependsOn(":game:assembleRelease")
+    from(project(":game").layout.buildDirectory.dir("outputs/apk/release")) { include("*.apk"); rename { "game.apk" } }
+    into(layout.buildDirectory.dir("generated/gameAssets"))
+}
+tasks.configureEach {
+    if (name != "embedGame" && (name.contains("lint", ignoreCase = true) || (name.startsWith("merge") && name.endsWith("Assets")))) dependsOn(embedGame)
+}
+
 dependencies {
+    implementation(project(":api"))
+    implementation("org.jetbrains.kotlin:kotlin-stdlib:1.9.24")
     implementation("androidx.core:core:1.13.1")
-    // Тести на JVM: пакет game не має android.* і гониться за секунди. org.json потрібен справжній:
-    // у юніт-тестах android.jar дає лише заглушки.
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303")
 }

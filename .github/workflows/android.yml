@@ -1,4 +1,4 @@
-name: Android APK
+name: Android
 on:
   push:
     branches: [main]
@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  pull-requests: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,64 +16,94 @@ jobs:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
 
-      # Що змінилось: оболонка (код, ресурси, gradle) чи контент-пакет (android/content)
+      # Що змінилось. ОБОЛОНКА (потребує нового APK): android/app, android/api, збірка gradle.
+      # КОД ГРИ (android/game) і КОНТЕНТ (android/content) оновлюються шматками, без APK.
       - name: Detect changes
         id: changes
         run: |
           if [ "${{ github.event_name }}" = "push" ]; then
-            files=$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" || echo "android/app/ android/content/")
+            base="${{ github.event.before }}"
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
           else
-            files="android/app/ android/content/"
+            base=""
           fi
-          echo "$files" | grep -Eq '^android/(app|build|settings|gradle)|^\.github/workflows/android\.yml' && echo "shell=true" >> "$GITHUB_OUTPUT" || echo "shell=false" >> "$GITHUB_OUTPUT"
-          echo "$files" | grep -q '^android/content/' && echo "content=true" >> "$GITHUB_OUTPUT" || echo "content=false" >> "$GITHUB_OUTPUT"
+          if [ -n "$base" ] && ! echo "$base" | grep -Eq '^0+$' && git cat-file -e "$base" 2>/dev/null; then
+            files=$(git diff --name-only "$base" "${{ github.sha }}")
+          else
+            files="android/app/ android/game/ android/content/"
+          fi
+          echo "Змінені файли:"; echo "$files"
+          echo "$files" | grep -Eq '^android/(app|api)/|^android/(build|settings)\.gradle\.kts$|^android/gradle\.properties$' && echo "shell=true" >> "$GITHUB_OUTPUT" || echo "shell=false" >> "$GITHUB_OUTPUT"
+          echo "$files" | grep -Eq '^android/(game|content)/' && echo "content=true" >> "$GITHUB_OUTPUT" || echo "content=false" >> "$GITHUB_OUTPUT"
+
+      # ЖОРСТКЕ ПРАВИЛО: зміна оболонки = повний APK для гравця. Дозволено лише свідомо:
+      # у назві або тексті PR є «[shell]» (або мітка shell). Звичайна зміна гри нову оболонку не піднімає.
+      - name: Guard (shell change must be explicit)
+        if: github.event_name == 'pull_request' && steps.changes.outputs.shell == 'true'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
+        run: |
+          if printf '%s\n%s\n%s' "$TITLE" "$BODY" "$LABELS" | grep -Eqi '\[shell\]|(^|[[:space:]])shell($|[[:space:]])'; then
+            echo "Зміна оболонки підтверджена явно."
+          else
+            echo "::error::Цей PR змінює оболонку (android/app, android/api або gradle). Це змусить усіх ставити повний APK."
+            echo "::error::Звичайні зміни гри кладіть у android/game або android/content. Якщо оболонку справді треба змінити (дозволи, движок, API_LEVEL), додайте [shell] у назву PR."
+            exit 1
+          fi
 
       - uses: actions/setup-java@v4
-        if: steps.changes.outputs.shell == 'true'
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-        if: steps.changes.outputs.shell == 'true'
         with: { gradle-version: '8.9' }
       # Юніт-тести пакета game (JVM, без пристрою). Падіння тестів блокує збірку.
       - name: Unit tests
-        if: steps.changes.outputs.shell == 'true'
-        run: gradle testDebugUnitTest
+        run: gradle :game:testDebugUnitTest
         working-directory: android
-      # Номер збірки = versionCode. Апдейтер порівнює його з тегом android-vN.
-      - name: Build APK
-        if: steps.changes.outputs.shell == 'true'
-        run: gradle assembleRelease -PversionCode=${{ github.run_number }}
+      # Код гри (game.apk) і оболонка. Номер збірки = versionCode оболонки.
+      - name: Build game code and APK
+        run: gradle :game:assembleRelease :app:assembleRelease -PversionCode=${{ github.run_number }}
         working-directory: android
+      - name: Check game.apk is not an app
+        run: |
+          unzip -l android/game/build/outputs/apk/release/*.apk | grep -q classes.dex
+          unzip -l android/app/build/outputs/apk/release/app-release.apk | grep -q 'assets/game.apk'
       - uses: actions/upload-artifact@v4
-        if: steps.changes.outputs.shell == 'true'
         with:
-          name: godhand-apk
-          path: android/app/build/outputs/apk/release/*.apk
+          name: godhand-build
+          path: |
+            android/app/build/outputs/apk/release/*.apk
+            android/game/build/outputs/apk/release/*.apk
 
-      # Повний APK публікуємо лише коли змінилась оболонка
-      - name: Publish APK release
+      # Повний APK публікуємо лише коли змінилась оболонка. Гра ставить його сама, посилання людям не даємо.
+      - name: Publish APK release (shell only)
         if: github.event_name != 'pull_request' && steps.changes.outputs.shell == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk GodHand.apk
           gh release create "android-v${{ github.run_number }}" GodHand.apk \
-            --title "Android v${{ github.run_number }} (повний APK)" --notes "Зміни в оболонці застосунку"
+            --title "Android v${{ github.run_number }} (повний APK)" --notes "Змінилась оболонка застосунку"
 
-      # Контент-пакет: маніфест із хешами, гра качає лише змінені файли
+      # Пакет гри: JSON і game.apk з маніфестом хешів. Гра качає лише змінені файли.
       - name: Publish content release
-        if: github.event_name != 'pull_request' && steps.changes.outputs.content == 'true'
+        if: github.event_name != 'pull_request' && (steps.changes.outputs.content == 'true' || steps.changes.outputs.shell == 'true')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd android/content
-          minShell=$(gh release list --limit 50 --json tagName --jq '.[].tagName' | grep '^android-v' | sed 's/android-v//' | sort -n | tail -1)
+          rm -rf dist && mkdir dist
+          cp android/content/*.json dist/
+          cp android/game/build/outputs/apk/release/*.apk dist/game.apk
+          api=$(grep -oE 'API_LEVEL = [0-9]+' android/api/src/main/java/com/godhand/android/api/Api.kt | grep -oE '[0-9]+')
+          minShell=$(gh release list --limit 100 --json tagName --jq '.[].tagName' | grep '^android-v' | sed 's/android-v//' | sort -n | tail -1)
           [ "${{ steps.changes.outputs.shell }}" = "true" ] && minShell=${{ github.run_number }}
+          cd dist
           files='[]'
-          for f in *.json; do
-            [ "$f" = "manifest.json" ] && continue
+          for f in *.json game.apk; do
             files=$(echo "$files" | jq --arg n "$f" --arg h "$(sha256sum "$f" | cut -d' ' -f1)" --argjson s "$(stat -c%s "$f")" '. + [{name:$n,sha256:$h,size:$s}]')
           done
-          jq -n --argjson v ${{ github.run_number }} --argjson m "${minShell:-1}" --argjson f "$files" '{version:$v,minShell:$m,files:$f}' > manifest.json
-          gh release create "content-v${{ github.run_number }}" manifest.json $(ls *.json | grep -v manifest.json) \
-            --title "Контент v${{ github.run_number }}" --notes "Контент-пакет: баланс і спрайти"
+          jq -n --argjson v ${{ github.run_number }} --argjson m "${minShell:-1}" --argjson a "$api" --argjson f "$files" '{version:$v,minShell:$m,api:$a,files:$f}' > manifest.json
+          gh release create "content-v${{ github.run_number }}" manifest.json $(ls *.json | grep -v "^manifest.json$") game.apk \
+            --title "Пакет гри v${{ github.run_number }}" --notes "Оновлення шматками: JSON і код гри. Повний APK не потрібен."

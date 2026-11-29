@@ -1,5 +1,7 @@
 package com.godhand.android
 
+import com.godhand.android.api.UpdateApi
+import com.godhand.android.api.UpdateState
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -14,7 +16,7 @@ import com.godhand.android.ui.PlayScreen
  * Хост: цикл кадрів, меню і перемикання екранів. Сама гра живе в екранах:
  * ArenaScreen (старий бій) і PlayScreen (нова гра на карті).
  */
-class GameView(context: Context, private val updater: Updater, private val onExit: () -> Unit) :
+class GameView(context: Context, private val updater: UpdateApi, private val onExit: () -> Unit) :
     View(context), Choreographer.FrameCallback {
 
     private enum class Item(val label: String) {
@@ -90,7 +92,7 @@ class GameView(context: Context, private val updater: Updater, private val onExi
         val i = items.indices.firstOrNull { menuRects[it].contains(sx, sy) } ?: return
         when (items[i]) {
             Item.CONTINUE -> session?.let { show(it) }
-            Item.NEW -> Content.config?.let { cfg -> val p = PlayScreen(context, updater, cfg) { showMenu() }; session = p; show(p) }
+            Item.NEW -> GameContent.config?.let { cfg -> val p = PlayScreen(context, updater, cfg) { showMenu() }; session = p; show(p) }
             Item.ARENA -> {
                 val a = arena ?: ArenaScreen(context, updater) { showMenu() }.also { arena = it }
                 show(a)
@@ -131,7 +133,7 @@ class GameView(context: Context, private val updater: Updater, private val onExi
             paint.color = Color.argb(220, 30, 30, 50)
             c.drawRoundRect(menuRects[i], 20f, 20f, paint)
             paint.color = Color.WHITE
-            val label = if (item == Item.UPDATE) "Оновити (v${BuildConfig.VERSION_CODE})" else item.label
+            val label = if (item == Item.UPDATE) "Оновити (v${GameContent.shellVersion})" else item.label
             c.drawText(label, width / 2f, top + 56f, paint)
         }
         val below = height * 0.28f + items.size * 100f

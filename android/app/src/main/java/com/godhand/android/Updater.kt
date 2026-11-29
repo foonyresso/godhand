@@ -9,30 +9,31 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import com.godhand.android.api.API_LEVEL
+import com.godhand.android.api.UpdateApi
+import com.godhand.android.api.UpdateState
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-enum class UpdateState { IDLE, CHECKING, UP_TO_DATE, DOWNLOADING, READY, ERROR }
-
 /**
  * Два види оновлень через GitHub Releases:
  *  - контент (`content-vN`): качаються лише ті файли пакета, чий хеш змінився; гра перечитує їх на льоту;
  *  - застосунок (`android-vN`): повний APK, потрібен лише коли змінилась сама оболонка.
  */
-class Updater(private val activity: Activity, private val onContentUpdated: () -> Unit) {
+class Updater(private val activity: Activity, private val onContentUpdated: (codeChanged: Boolean) -> Unit) : UpdateApi {
     companion object {
         const val REPO = "foonyresso/godhand"
         const val APK_PREFIX = "android-v"
         const val CONTENT_PREFIX = "content-v"
     }
 
-    @Volatile var state = UpdateState.IDLE
-    @Volatile var progress = 0f
-    @Volatile var newVersion = 0
-    @Volatile var label = ""
+    @Volatile override var state: UpdateState = UpdateState.IDLE
+    @Volatile override var progress: Float = 0f
+    @Volatile override var newVersion: Int = 0
+    @Volatile override var label: String = ""
     @Volatile var message = ""
 
     private val main = Handler(Looper.getMainLooper())
@@ -42,9 +43,9 @@ class Updater(private val activity: Activity, private val onContentUpdated: () -
     private var autoInstallPending = false
 
     /** Хост каже, чи можна зараз ставити оновлення (ні, поки відкрита партія). */
-    @Volatile var canInstallNow: () -> Boolean = { true }
+    @Volatile override var canInstallNow: () -> Boolean = { true }
 
-    fun check() {
+    override fun check() {
         if (busy) return
         busy = true
         state = UpdateState.CHECKING
@@ -102,7 +103,7 @@ class Updater(private val activity: Activity, private val onContentUpdated: () -
     private fun updateContent(rel: Rel) {
         val manifestUrl = rel.assets["manifest.json"] ?: throw RuntimeException("нема manifest.json")
         val m = JSONObject(text(manifestUrl))
-        if (m.optInt("minShell", 0) > BuildConfig.VERSION_CODE) { state = UpdateState.UP_TO_DATE; return }
+        if (m.optInt("minShell", 0) > BuildConfig.VERSION_CODE || m.optInt("api", 1) > API_LEVEL) { state = UpdateState.UP_TO_DATE; return }
         val files = m.getJSONArray("files")
         val changed = ArrayList<JSONObject>()
         var total = 0L
@@ -132,7 +133,7 @@ class Updater(private val activity: Activity, private val onContentUpdated: () -
         Content.version = rel.n
         message = if (changed.isEmpty()) "" else "Контент оновлено (${changed.size} ф.)"
         state = UpdateState.UP_TO_DATE
-        if (changed.isNotEmpty()) main.post { onContentUpdated() }
+        if (changed.isNotEmpty()) main.post { onContentUpdated(changed.any { it.getString("name") == CodeLoader.FILE }) }
     }
 
     private fun text(url: String): String = open(url).inputStream.bufferedReader().use { it.readText() }
@@ -178,19 +179,23 @@ class Updater(private val activity: Activity, private val onContentUpdated: () -
     }
 
     /** Встановити, якщо оновлення вже завантажене й очікує на меню. Хост викликає це при виході в меню. */
-    fun tryAutoInstall() {
+    /** Хост кличе це, коли відкрилось меню: тут безпечно підміняти код. */
+    var onMenu: () -> Unit = {}
+
+    override fun tryAutoInstall() {
+        onMenu()
         if (autoInstallPending) requestInstall()
     }
 
     /** Те саме для натискання кнопки: посеред партії не ставимо, а чекаємо меню. */
-    fun requestInstall() {
+    override fun requestInstall() {
         if (state != UpdateState.READY) return
         if (!canInstallNow()) { autoInstallPending = true; return }
         autoInstallPending = false
         install()
     }
 
-    fun statusText(): String? = when (state) {
+    override fun statusText(): String? = when (state) {
         UpdateState.CHECKING -> "Перевірка оновлень…"
         UpdateState.DOWNLOADING -> "Завантаження $label v$newVersion: ${(progress * 100).toInt()}%"
         UpdateState.READY ->
