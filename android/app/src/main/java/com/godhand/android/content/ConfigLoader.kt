@@ -1,7 +1,10 @@
 package com.godhand.android.content
 
 /** All validated content files of the new game. Grows with each stage. */
-class LoadedConfig(val world: WorldConfig, val art: ArtConfig, val warnings: List<String>)
+class LoadedConfig(
+    val world: WorldConfig, val art: ArtConfig, val people: PeopleConfig, val buildings: BuildingsConfig,
+    val warnings: List<String>,
+)
 
 /**
  * Loads each file from the downloaded copy first. If it fails validation, the bundled copy is used
@@ -19,6 +22,8 @@ object ConfigLoader {
         }
         val world = one(WorldConfig.FILE, WorldConfig::parse)
         val art = one(ArtConfig.FILE) { ArtConfig.parse(it, WorldConfig.REQUIRED_GROUND) }
-        return LoadedConfig(world, art, warnings)
+        val people = one(PeopleConfig.FILE, PeopleConfig::parse)
+        val buildings = one(BuildingsConfig.FILE, BuildingsConfig::parse)
+        return LoadedConfig(world, art, people, buildings, warnings)
     }
 }

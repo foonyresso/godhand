@@ -4,82 +4,220 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.view.MotionEvent
 import com.godhand.android.Screen
 import com.godhand.android.Updater
 import com.godhand.android.content.LoadedConfig
 import com.godhand.android.game.GameMap
+import com.godhand.android.game.GameSim
+import com.godhand.android.game.Landing
+import com.godhand.android.game.SimClock
 import com.godhand.android.game.TILE
 import com.godhand.android.game.WorldGen
 import com.godhand.android.render.Camera
 import com.godhand.android.render.FrameStats
 import com.godhand.android.render.MapRenderer
+import com.godhand.android.render.WorldView
 
-/** Нова гра на карті. Крок 1b: лише земля, камера і рядок налагодження. */
+/** Нова гра: вибір місця аварії, потім сама симуляція. */
 class PlayScreen(
     context: Context, private val updater: Updater, private val config: LoadedConfig, private val goMenu: () -> Unit,
 ) : Screen {
     private val seed = System.currentTimeMillis() and 0xffffffL
     private val map: GameMap = WorldGen.generate(config.world, seed)
     private val cam = Camera(map.width * TILE.toFloat(), map.height * TILE.toFloat(), strict = true)
-    private val gestures = CameraGestures(context, cam) { _, _ -> }
     private val renderer = MapRenderer(map, config.art)
     private val stats = FrameStats()
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val hud = Hud()
+    private val clock = SimClock()
     private var gcStart = gcCount()
     private var gcStamp = System.nanoTime()
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val pixelPaint = Paint().apply { isFilterBitmap = false; isAntiAlias = false; isDither = false }
     private var w = 0
     private var h = 0
     private var fps = 60f
     private var sized = false
+
+    // choosing the crash site
+    private var sim: GameSim? = null
+    private var worldView: WorldView? = null
+    private var markX = -1
+    private var markY = -1
+    private var markReason: String? = null // null = ok
+    private var randomPresses = 0
+    private val randomBtn = RectF()
+    private val confirmBtn = RectF()
+
+    // arrival effects (real time)
+    private var fxT = 99f
+
+    private val gestures = CameraGestures(context, cam) { x, y -> onTap(x, y) }
 
     private fun gcCount(): Long = try { android.os.Debug.getRuntimeStat("art.gc.gc-count").toLong() } catch (e: Exception) { 0L }
 
     override fun resize(w: Int, h: Int) {
         this.w = w; this.h = h
         cam.setView(w, h)
+        hud.layout(w, h)
+        randomBtn.set(16f, h - 96f, 456f, h - 16f)
+        confirmBtn.set(w - 456f, h - 96f, w - 16f, h - 16f)
         if (!sized) { cam.centerOn(cam.worldW / 2f, cam.worldH / 2f, cam.minZoom); sized = true }
     }
 
     override fun update(dt: Float) {
         if (dt > 0f) { fps += (1f / dt - fps) * 0.05f; stats.add(dt * 1000f) }
+        fxT += dt
+        val s = sim ?: return
+        clock.advance(dt) { s.step(it) }
+        drainDirty()
     }
 
+    private fun drainDirty() {
+        if (map.dirtyOverflow) { renderer.refreshOverview(); map.dirtyOverflow = false; map.dirtyCount = 0; return }
+        for (k in 0 until map.dirtyCount) { val i = map.dirty[k]; renderer.refreshOverviewPixel(i % map.width, i / map.width) }
+        map.dirtyCount = 0
+    }
+
+    // ======================= input =======================
+
     override fun onTouch(e: MotionEvent) {
-        if (e.actionMasked == MotionEvent.ACTION_UP && e.x < 200f && e.y > 60f && e.y < 130f) { goMenu(); return }
+        if (e.actionMasked == MotionEvent.ACTION_UP) {
+            if (hud.hitMenu(e.x, e.y)) { goMenu(); return }
+            if (sim != null) {
+                val sp = hud.hitSpeed(e.x, e.y)
+                if (sp >= 0) { clock.speed = sp; return }
+            } else {
+                if (randomBtn.contains(e.x, e.y)) { randomSpot(); return }
+                if (confirmBtn.contains(e.x, e.y)) { confirm(); return }
+            }
+        }
         gestures.onTouch(e)
     }
 
+    private fun onTap(sx: Float, sy: Float) {
+        if (sim != null) return
+        val tx = (cam.toWorldX(sx) / TILE).toInt()
+        val ty = (cam.toWorldY(sy) / TILE).toInt()
+        if (!map.inside(tx, ty)) return
+        mark(tx, ty)
+    }
+
+    private fun mark(tx: Int, ty: Int) {
+        markX = tx; markY = ty
+        markReason = Landing.check(map, tx, ty, config.world.landing)
+    }
+
+    private fun randomSpot() {
+        var i = WorldGen.randomLanding(map, randomPresses++)
+        if (i < 0) i = map.landingY * map.width + map.landingX
+        mark(i % map.width, i / map.width)
+        cam.centerOn(markX * TILE + TILE / 2f, markY * TILE + TILE / 2f, maxOf(cam.zoom, 1f))
+    }
+
+    private fun confirm() {
+        if (markX < 0 || markReason != null) return
+        Landing.applyCrash(map, markX, markY)
+        val s = GameSim(map, config.world, config.people, config.buildings)
+        s.crashAt(markX - 1, markY - 1)
+        sim = s
+        worldView = WorldView(s, renderer.atlas)
+        renderer.invalidateAll()
+        drainDirty()
+        fxT = 0f
+        cam.centerOn(markX * TILE.toFloat(), markY * TILE.toFloat(), 2f)
+    }
+
+    private fun reasonText(r: String): String = when (r) {
+        Landing.R_WATER -> "Тут вода"
+        Landing.R_MOUNTAIN -> "Тут гори"
+        Landing.R_BORDER -> "Надто близько до краю карти"
+        Landing.R_ROUGH -> "Земля нерівна: потрібна суха ділянка"
+        Landing.R_TREES -> "Замало дерев поблизу"
+        Landing.R_BOULDERS -> "Замало каменів поблизу"
+        Landing.R_ENCLOSED -> "Місце затиснуте, нікуди йти"
+        else -> r
+    }
+
+    // ======================= draw =======================
+
     override fun draw(c: Canvas) {
         c.drawColor(Color.rgb(20, 40, 70))
+        val shake = if (fxT < 0.6f) (1f - fxT / 0.6f) * 10f else 0f
         c.save()
-        c.translate(w / 2f, h / 2f)
+        c.translate(w / 2f + (Math.sin(fxT * 90.0).toFloat()) * shake, h / 2f + (Math.cos(fxT * 77.0).toFloat()) * shake)
         c.scale(cam.zoom, cam.zoom)
         c.translate(-cam.x, -cam.y)
         renderer.draw(c, cam)
-        renderer.drawObjects(c, cam)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 3f / cam.zoom
-        paint.color = Color.GREEN
-        c.drawCircle((map.landingX + 0.5f) * TILE, (map.landingY + 0.5f) * TILE, 3f * TILE, paint) // temporary: default landing
+        val wv = worldView
+        if (wv != null) {
+            wv.prepare(cam, clock.alpha)
+            if (renderer.overviewMode) wv.drawDots(c, cam)
+            renderer.drawObjects(c, cam, wv)
+            drawSmoke(c)
+        } else {
+            renderer.drawObjects(c, cam)
+            drawMark(c)
+        }
         c.restore()
+        drawHud(c)
+    }
+
+    private fun drawMark(c: Canvas) {
+        if (markX < 0) return
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 3f / cam.zoom.coerceAtMost(1f)
+        paint.color = if (markReason == null) Color.rgb(80, 230, 100) else Color.rgb(240, 70, 70)
+        val cx = (markX + 0.5f) * TILE; val cy = (markY + 0.5f) * TILE
+        c.drawCircle(cx, cy, 4f * TILE, paint)
+        c.drawLine(cx - 24f, cy, cx + 24f, cy, paint)
+        c.drawLine(cx, cy - 24f, cx, cy + 24f, paint)
+    }
+
+    private fun drawSmoke(c: Canvas) {
+        if (fxT > 4f) return
+        paint.style = Paint.Style.FILL
+        for (k in 0 until 6) {
+            val t = fxT - k * 0.25f
+            if (t < 0f) continue
+            val a = (1f - t / 3.5f).coerceIn(0f, 1f)
+            paint.color = Color.argb((a * 150).toInt(), 90, 90, 95)
+            c.drawCircle(markX * TILE + (k - 3) * 9f + Math.sin(t * 2.0).toFloat() * 6f, markY * TILE - t * 22f, 10f + t * 6f, paint)
+        }
+    }
+
+    private fun drawHud(c: Canvas) {
         paint.style = Paint.Style.FILL
         paint.textAlign = Paint.Align.LEFT
-        paint.textSize = 26f
+        paint.textSize = 24f
         paint.color = Color.WHITE
         val minutes = (System.nanoTime() - gcStamp) / 6e10
         val gcPerMin = if (minutes > 0.05) (gcCount() - gcStart) / minutes else 0.0
         val heapMb = (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576
         c.drawText(
-            "seed $seed  zoom %.2f  FPS ${fps.toInt()}  p95 %.1f ms  GC %.1f/min  chunks ${renderer.cachedChunks}/24 %s  heap $heapMb MB"
-                .format(cam.zoom, stats.p95(), gcPerMin, if (renderer.overviewMode) "overview" else "tiles"), 20f, 40f, paint)
-        config.warnings.firstOrNull()?.let { paint.color = Color.rgb(255, 200, 80); c.drawText(it, 20f, 160f, paint) }
-        paint.color = Color.argb(200, 30, 30, 40)
-        c.drawRoundRect(16f, 60f, 176f, 130f, 16f, 16f, paint)
-        paint.color = Color.WHITE
+            "seed $seed  x%.2f  FPS ${fps.toInt()}  p95 %.1f мс  GC %.1f/хв  чанки ${renderer.cachedChunks}/24 %s  купа $heapMb МБ"
+                .format(cam.zoom, stats.p95(), gcPerMin, if (renderer.overviewMode) "огляд" else "тайли"), 20f, 36f, paint)
+        config.warnings.firstOrNull()?.let { paint.color = Color.rgb(255, 200, 80); c.drawText(it, 20f, 170f, paint) }
+        hud.draw(c, paint, clock.speed)
+        if (sim == null) drawChooser(c)
         paint.textAlign = Paint.Align.CENTER
-        c.drawText("Меню", 96f, 105f, paint)
-        updater.statusText()?.let { c.drawText(it, w / 2f, 110f, paint) }
+        paint.textSize = 24f
+        paint.color = Color.WHITE
+        updater.statusText()?.let { c.drawText(it, w / 2f, 120f, paint) }
+    }
+
+    private fun drawChooser(c: Canvas) {
+        paint.textAlign = Paint.Align.CENTER
+        UiStyle.panel(c, paint, w / 2f - 380f, 150f, w / 2f + 380f, 270f)
+        paint.color = Color.WHITE
+        paint.textSize = 36f
+        c.drawText("Оберіть місце аварії", w / 2f, 200f, paint)
+        paint.textSize = 28f
+        val r = markReason
+        if (markX < 0) c.drawText("Торкніться карти або натисніть «Випадкове місце»", w / 2f, 245f, paint)
+        else if (r == null) { paint.color = Color.rgb(120, 240, 130); c.drawText("Гарне місце. Можна приземлятись", w / 2f, 245f, paint) }
+        else { paint.color = Color.rgb(255, 110, 110); c.drawText(reasonText(r), w / 2f, 245f, paint) }
+        UiStyle.button(c, paint, randomBtn, "Випадкове добре місце", size = 30f)
+        UiStyle.button(c, paint, confirmBtn, "Приземлитись", enabled = markX >= 0 && markReason == null, size = 30f)
     }
 }

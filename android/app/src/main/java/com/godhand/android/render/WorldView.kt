@@ -1,0 +1,129 @@
+package com.godhand.android.render
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import com.godhand.android.content.BuildingsConfig
+import com.godhand.android.game.B_DONE
+import com.godhand.android.game.GameSim
+import com.godhand.android.game.KIND_STONE
+import com.godhand.android.game.KIND_WOOD
+import com.godhand.android.game.PERSON_CAP
+import com.godhand.android.game.S_BUILD
+import com.godhand.android.game.S_DEPOSIT
+import com.godhand.android.game.S_IDLE
+import com.godhand.android.game.S_WORK_NODE
+import com.godhand.android.game.TILE
+
+/** Buildings and people, drawn row by row between the trees (called from MapRenderer.drawObjects). */
+class WorldView(private val sim: GameSim, private val atlas: WorldAtlas) : MapRenderer.RowHook {
+    private val map = sim.map
+    private val rowHead = IntArray(map.height) { -1 }
+    private val next = IntArray(PERSON_CAP)
+    private val ix = FloatArray(PERSON_CAP)
+    private val iy = FloatArray(PERSON_CAP)
+    private val dst = RectF()
+    private val paint = Paint().apply { isFilterBitmap = false; isAntiAlias = false; isDither = false }
+    private val fill = Paint()
+    private val pts = FloatArray(PERSON_CAP * 2)
+    private var alpha = 1f
+    private val bldRect = Rect()
+
+    // buildings keyed by their bottom row
+    private val bldRowHead = IntArray(map.height) { -1 }
+    private val bldNext = IntArray(com.godhand.android.game.BUILDING_CAP)
+
+    /** Interpolate positions and bucket the visible people and buildings by tile row. Call once per frame. */
+    fun prepare(cam: Camera, alpha: Float) {
+        this.alpha = alpha
+        java.util.Arrays.fill(rowHead, -1)
+        java.util.Arrays.fill(bldRowHead, -1)
+        val hw = cam.viewW / 2f / cam.zoom + 24f
+        val hh = cam.viewH / 2f / cam.zoom + 24f
+        val pp = sim.people
+        for (p in 0 until pp.count) {
+            val x = pp.prevX[p] + (pp.x[p] - pp.prevX[p]) * alpha
+            val y = pp.prevY[p] + (pp.y[p] - pp.prevY[p]) * alpha
+            ix[p] = x; iy[p] = y
+            if (x < cam.x - hw || x > cam.x + hw || y < cam.y - hh || y > cam.y + hh) continue
+            val row = (y / TILE).toInt().coerceIn(0, map.height - 1)
+            next[p] = rowHead[row]; rowHead[row] = p
+        }
+        val b = sim.buildings
+        for (i in 0 until b.count) {
+            if (!b.alive[i]) continue
+            val row = b.ty[i] + b.h[i] - 1
+            bldNext[i] = bldRowHead[row]; bldRowHead[row] = i
+        }
+    }
+
+    /** Far zoom: people as dots, buildings as filled squares. */
+    fun drawDots(c: Canvas, cam: Camera) {
+        val pp = sim.people
+        var n = 0
+        for (p in 0 until pp.count) { pts[n++] = ix[p]; pts[n++] = iy[p] - 4f }
+        fill.color = Color.rgb(255, 235, 120)
+        fill.strokeWidth = maxOf(6f, 3f / cam.zoom)
+        fill.strokeCap = Paint.Cap.SQUARE
+        c.drawPoints(pts, 0, n, fill)
+        val b = sim.buildings
+        fill.style = Paint.Style.FILL
+        for (i in 0 until b.count) {
+            if (!b.alive[i]) continue
+            fill.color = if (sim.bcfg.types[b.type[i]].id == "wreck") Color.rgb(120, 140, 160) else Color.rgb(200, 120, 60)
+            c.drawRect(b.tx[i] * TILE.toFloat(), b.ty[i] * TILE.toFloat(), (b.tx[i] + b.w[i]) * TILE.toFloat(), (b.ty[i] + b.h[i]) * TILE.toFloat(), fill)
+        }
+    }
+
+    override fun drawRow(c: Canvas, row: Int) {
+        var i = bldRowHead[row]
+        while (i >= 0) { drawBuilding(c, i); i = bldNext[i] }
+        var p = rowHead[row]
+        while (p >= 0) { drawPerson(c, p); p = next[p] }
+    }
+
+    private fun drawBuilding(c: Canvas, i: Int) {
+        val b = sim.buildings
+        val id = sim.bcfg.types[b.type[i]].id
+        val site = b.state[i].toInt() != B_DONE
+        val name: String
+        val frame: Int
+        when (id) {
+            "campfire" -> if (site) { name = "campfire_site"; frame = 0 } else { name = "campfire"; frame = (sim.time * 6f).toInt() and 1 }
+            "hut" -> { name = "hut"; frame = if (site) minOf(2, (b.progress[i] / b.work[i].coerceAtLeast(0.01f) * 3f).toInt()) else 3 }
+            else -> { name = id; frame = 0 }
+        }
+        val l = b.tx[i] * TILE.toFloat()
+        val bottom = (b.ty[i] + b.h[i]) * TILE.toFloat()
+        val sprH = atlas.height(name).toFloat()
+        dst.set(l, bottom - sprH, l + atlas.width(name), bottom)
+        c.drawBitmap(atlas.bitmap, atlas.rect(name, frame), dst, paint)
+    }
+
+    private fun drawPerson(c: Canvas, p: Int) {
+        val pp = sim.people
+        val st = pp.state[p].toInt()
+        val moving = pp.x[p] != pp.prevX[p] || pp.y[p] != pp.prevY[p]
+        val frame = when {
+            st == S_WORK_NODE || st == S_BUILD -> 3 + ((sim.time * 4f).toInt() and 1)
+            moving -> 1 + ((sim.time * 6f + p).toInt() and 1)
+            else -> 0
+        }
+        val bob = if (moving) Math.abs(Math.sin((sim.time * 12f + p).toDouble())).toFloat() * 1.5f else 0f
+        val x = ix[p]; val y = iy[p] - bob
+        dst.set(x - 8f, y - 15f, x + 8f, y + 1f)
+        c.drawBitmap(
+            atlas.bitmap,
+            atlas.person(pp.sex[p].toInt(), pp.skin[p].toInt(), pp.hair[p].toInt(), pp.facing[p].toInt(), frame),
+            dst, paint,
+        )
+        val kind = pp.carryKind[p].toInt()
+        if (kind != 0 && pp.carryAmt[p] > 0) {
+            fill.style = Paint.Style.FILL
+            fill.color = if (kind == KIND_WOOD) Color.rgb(150, 100, 50) else Color.rgb(170, 170, 178)
+            c.drawRect(x - 3f, y - 21f, x + 3f, y - 16f, fill)
+        }
+    }
+}

@@ -1,0 +1,16 @@
+{
+  "speed": 2.0,
+  "carry": 3,
+  "plannerInterval": 0.5,
+  "pause": 0.5,
+  "wander": {"radius": 5, "pauseMin": 1.0, "pauseMax": 4.0},
+  "searchRadius": 40,
+  "reservationTimeout": 60,
+  "blacklistSeconds": 20,
+  "stockTargets": {"wood": 20, "stone": 10},
+  "wreckCap": 200,
+  "names": {
+    "male": ["Остап", "Богдан", "Тарас", "Мирон", "Данило", "Ярема", "Левко", "Роман"],
+    "female": ["Оксана", "Соломія", "Мар'яна", "Устина", "Ярина", "Олеся", "Зоряна", "Дарина"]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "types": [
+    {"id": "wreck",    "size": [3, 2], "cost": {},                      "work": 0,  "blocks": true},
+    {"id": "campfire", "size": [1, 1], "cost": {"wood": 6},             "work": 8,  "blocks": true},
+    {"id": "hut",      "size": [2, 2], "cost": {"wood": 12, "stone": 8}, "work": 30, "blocks": true, "housingSlots": 2}
+  ],
+  "startPlan": ["campfire", "hut"]
+}
