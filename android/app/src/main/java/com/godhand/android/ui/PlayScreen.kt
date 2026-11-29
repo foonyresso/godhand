@@ -249,8 +249,8 @@ class PlayScreen(
         val gcPerMin = if (minutes > 0.05) (gcCount() - gcStart) / minutes else 0.0
         val heapMb = (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576
         c.drawText(
-            "seed $seed  x%.2f  FPS ${fps.toInt()}  p95 %.1f мс  GC %.1f/хв  чанки ${renderer.cachedChunks}/24 %s  купа $heapMb МБ"
-                .format(cam.zoom, stats.p95(), gcPerMin, if (renderer.overviewMode) "огляд" else "тайли"), 20f, 36f, paint)
+            "seed $seed  x%.2f  FPS ${fps.toInt()}  p95 %.1f мс  GC %.1f/хв  чанки ${renderer.cachedChunks}/24 %s  купа $heapMb МБ  рейс %.1f с"
+                .format(cam.zoom, stats.p95(), gcPerMin, if (renderer.overviewMode) "огляд" else "тайли", sim?.averageTripSeconds() ?: 0f), 20f, 36f, paint)
         config.warnings.firstOrNull()?.let { paint.color = Color.rgb(255, 200, 80); c.drawText(it, 20f, 170f, paint) }
         hud.draw(c, paint, clock.speed)
         sim?.let { hud.drawTools(c, paint, it.dummyCount) }

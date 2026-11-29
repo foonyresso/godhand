@@ -1,6 +1,6 @@
 # Stage 1. Crash site
 
-Status: detailed, not started · Depends on: nothing (first stage)
+Status: built (steps 1a-1h merged); automated checks A1-A8 pass in CI; phone checks B1-B10 are waiting for the author · Depends on: nothing (first stage)
 Takes over: ROADMAP stage 1 (map) and the thinnest slices of RM 3 (two people), RM 4 (gathering), RM 5 (first building)
 Design sources: GAME_DESIGN 2.1, 3.2, 10, 15.1, 15.4, 16.1, 16.2 (Hardcore), 16.6
 

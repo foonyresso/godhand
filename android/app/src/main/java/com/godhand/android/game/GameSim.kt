@@ -25,6 +25,11 @@ class GameSim(
     /** Things the UI should announce (toasts). Drained by the UI. */
     val events = ArrayList<Int>()
     var stage1Done = false; private set
+    /** Gather trips (node -> wreck -> deposit): data for the day-length decision in Stage 2. */
+    var tripCount = 0; private set
+    var tripSeconds = 0f; private set
+    fun averageTripSeconds(): Float = if (tripCount == 0) 0f else tripSeconds / tripCount
+
     /** Survivors (stress walkers are appended after them). */
     var realCount = 0; private set
     private val orderWoodFirst = intArrayOf(KIND_WOOD, KIND_STONE)
@@ -362,12 +367,14 @@ class GameSim(
     private fun deposit(p: Int) {
         val pp = people
         stock[pp.carryKind[p].toInt()] += pp.carryAmt[p].toInt()
+        tripCount++; tripSeconds += time - pp.tripStart[p]
         val kind = pp.carryKind[p].toInt()
         pp.carryAmt[p] = 0; pp.carryKind[p] = 0
         // keep working the same node if it still exists and the stock is still short
         if (nodeAlive(p) && deficit(kind) > 0) {
             val t = pp.jobTile[p]
             if (startPath(p, t % map.width, t / map.width, 1, 1, true)) {
+                pp.tripStart[p] = time
                 pp.state[p] = S_WALK_TO_NODE.toByte()
                 pp.activity[p] = (if (kind == KIND_WOOD) A_TO_TREE else A_TO_BOULDER).toByte()
                 return
@@ -442,6 +449,7 @@ class GameSim(
             map.reservedBy[node] = (p + 1).toShort()
             pp.reservedSince[p] = time
             if (startPath(p, node % map.width, node / map.width, 1, 1, true)) {
+                pp.tripStart[p] = time
                 pp.state[p] = S_WALK_TO_NODE.toByte()
                 pp.activity[p] = (if (kind == KIND_WOOD) A_TO_TREE else A_TO_BOULDER).toByte()
                 return true
