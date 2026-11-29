@@ -53,6 +53,13 @@ class GameMap(val cfg: WorldConfig, val seed: Long) {
 
     fun isWalkable(x: Int, y: Int) = inside(x, y) && nav[idx(x, y)].toInt() == 1
 
+    /** Tiles whose overview colour changed since the renderer last looked (objects appearing or vanishing). */
+    val dirty = IntArray(4096)
+    var dirtyCount = 0
+    var dirtyOverflow = false
+
+    private fun markDirty(i: Int) { if (dirtyCount < dirty.size) dirty[dirtyCount++] = i else dirtyOverflow = true }
+
     fun setObject(x: Int, y: Int, type: Int, amount: Int) {
         val i = idx(x, y)
         val old = obj[i].toInt()
@@ -62,6 +69,7 @@ class GameMap(val cfg: WorldConfig, val seed: Long) {
         if (type != 0) { val c = chunkOf(x, y); chunkNodes[type][c] = (chunkNodes[type][c] + 1).toShort() }
         recomputeNav(i)
         navVersion++
+        markDirty(i)
     }
 
     /** FNV-1a over every layer: equal maps give equal hashes. */

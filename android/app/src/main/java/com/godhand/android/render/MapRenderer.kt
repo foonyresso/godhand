@@ -16,7 +16,7 @@ import com.godhand.android.game.TILE
  * at most [MAX_CHUNKS]. Far zoom: one pixel per tile overview. No allocation per frame.
  */
 class MapRenderer(private val map: GameMap, art: ArtConfig) {
-    private val atlas = WorldAtlas(art)
+    val atlas = WorldAtlas(art)
     private val treeFrames = atlas.frames("tree")
     private val boulderFrames = atlas.frames("boulder")
     private val aSrcTree = Array(treeFrames) { atlas.rect("tree", it) }
@@ -47,6 +47,15 @@ class MapRenderer(private val map: GameMap, art: ArtConfig) {
 
     /** Call when a tile's overview colour changes (an object disappears). */
     fun refreshOverviewPixel(x: Int, y: Int) = overview.setPixel(x, y, bake.overviewColor(map.idx(x, y)))
+
+    /** Forget every baked chunk and rebuild the overview (after the crash changed the ground). */
+    fun invalidateAll() { lru.clear(); refreshOverview() }
+
+    fun refreshOverview() {
+        val px = IntArray(map.size)
+        bake.bakeOverview(px)
+        overview.setPixels(px, 0, map.width, 0, 0, map.width, map.height)
+    }
 
     /** Draws trees and boulders of the visible tile rectangle, row by row (bottom rows over top rows). */
     fun drawObjects(c: Canvas, cam: Camera, hook: RowHook? = null) {
