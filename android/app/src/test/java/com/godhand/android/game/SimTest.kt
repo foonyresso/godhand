@@ -159,3 +159,65 @@ class BuildTest {
         assertTrue("hut was not rebuilt", sim.buildings.find(hutI, true) >= 0)
     }
 }
+
+class MeteorAndSoakTest {
+    @Test fun meteorDestroysObjectsAndBuildingsButNotWreckOrPeople() {
+        val sim = SimFactory.start(6)
+        repeat(30 * 200) { sim.step(1f / 30f) }
+        val camp = sim.buildings.find(SimFactory.buildings.index("campfire"), true)
+        assertTrue(camp >= 0)
+        val cx = sim.buildings.tx[camp]; val cy = sim.buildings.ty[camp]
+        val wreck = sim.wreckIdx
+        sim.destroyArea(cx, cy, 8)
+        assertEquals(-1, sim.buildings.find(SimFactory.buildings.index("campfire")))
+        assertTrue(sim.buildings.alive[wreck])
+        assertEquals(2, sim.people.count)
+        for (dy in -8..8) for (dx in -8..8) if (dx * dx + dy * dy <= 64 && sim.map.inside(cx + dx, cy + dy))
+            assertEquals(0, sim.map.obj[sim.map.idx(cx + dx, cy + dy)].toInt())
+        assertEquals(sim.map.chunkNodes[1].sumOf { it.toInt() }, (0 until sim.map.size).count { sim.map.obj[it].toInt() == 1 })
+    }
+
+    @Test fun workersRecoverWithin2sWhenTheirTreeIsHit() {
+        val sim = SimFactory.start(8)
+        var steps = 0
+        while (steps < 30 * 30 && (0 until 2).none { sim.people.jobTile[it] >= 0 }) { sim.step(1f / 30f); steps++ }
+        val p = (0 until 2).first { sim.people.jobTile[it] >= 0 }
+        val node = sim.people.jobTile[p]
+        sim.destroyArea(node % sim.map.width, node / sim.map.width, 3)
+        repeat(60) { sim.step(1f / 30f) }
+        val now = sim.people.jobTile[p]
+        assertTrue("worker still on the old node", now != node)
+    }
+
+    @Test fun stressWalkersStayOnWalkableTiles() {
+        val sim = SimFactory.start(9)
+        sim.spawnDummies(2000, sim.map.landingX, sim.map.landingY)
+        assertTrue(sim.dummyCount > 500)
+        repeat(30 * 20) { sim.step(1f / 30f) }
+        for (p in 2 until sim.people.count) assertTrue(sim.map.isWalkable(sim.people.tileX(p), sim.people.tileY(p)))
+        sim.clearDummies()
+        assertEquals(2, sim.people.count)
+    }
+
+    /** Soak: 30 simulated minutes with meteors every few minutes; nobody freezes, nothing leaks. */
+    @Test fun soakThirtyMinutes() {
+        val sim = SimFactory.start(10)
+        val rng = SimRng(99)
+        val lastMove = FloatArray(2)
+        val lastX = FloatArray(2) { sim.people.x[it] }
+        val lastY = FloatArray(2) { sim.people.y[it] }
+        val steps = 30 * 60 * 30
+        for (k in 1..steps) {
+            sim.step(1f / 30f)
+            if (k % (30 * 240) == 0) sim.destroyArea(rng.nextInt(60) + 98, rng.nextInt(60) + 98, 8)
+            for (p in 0 until 2) {
+                assertTrue(sim.map.isWalkable(sim.people.tileX(p), sim.people.tileY(p)) || sim.map.bld[sim.map.idx(sim.people.tileX(p), sim.people.tileY(p))].toInt() != 0)
+                if (sim.people.x[p] != lastX[p] || sim.people.y[p] != lastY[p] || sim.people.state[p].toInt() == S_WORK_NODE || sim.people.state[p].toInt() == S_BUILD) {
+                    lastMove[p] = sim.time; lastX[p] = sim.people.x[p]; lastY[p] = sim.people.y[p]
+                }
+                if (sim.time - lastMove[p] > 400f && !sim.hasNothingToDo()) throw AssertionError("person $p frozen at ${sim.time}")
+            }
+        }
+        for (k in 1..2) assertTrue(sim.gathered[k] >= sim.stock[k] + sim.spent[k])
+    }
+}

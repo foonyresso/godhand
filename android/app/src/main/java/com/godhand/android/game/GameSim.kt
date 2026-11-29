@@ -25,6 +25,10 @@ class GameSim(
     /** Things the UI should announce (toasts). Drained by the UI. */
     val events = ArrayList<Int>()
     var stage1Done = false; private set
+    /** Survivors (stress walkers are appended after them). */
+    var realCount = 0; private set
+    private val orderWoodFirst = intArrayOf(KIND_WOOD, KIND_STONE)
+    private val orderStoneFirst = intArrayOf(KIND_STONE, KIND_WOOD)
 
     val wreckIdx get() = buildings.find(0)
 
@@ -68,6 +72,7 @@ class GameSim(
         people.nameIdx[p] = rng.nextInt(names.size).toShort()
         people.state[p] = S_IDLE.toByte()
         people.timer[p] = 0.5f
+        realCount = people.count
         return p
     }
 
@@ -80,7 +85,7 @@ class GameSim(
         time += dt
         val pp = people
         for (p in 0 until pp.count) { pp.prevX[p] = pp.x[p]; pp.prevY[p] = pp.y[p] }
-        for (p in 0 until pp.count) if (!pp.dummy[p]) updatePerson(p, dt)
+        for (p in 0 until pp.count) if (!pp.dummy[p]) updatePerson(p, dt) else stepDummy(p, dt)
         plannerAcc += dt
         if (plannerAcc >= pcfg.plannerInterval) { plannerAcc -= pcfg.plannerInterval.toFloat(); plan() }
     }
@@ -117,6 +122,59 @@ class GameSim(
                 buildings.progress[b] += dt
                 if (buildings.progress[b] >= buildings.work[b]) completeBuilding(b, p)
             }
+        }
+    }
+
+    // ======================= meteor and stress =======================
+
+    /** Meteor: destroys trees, boulders, campfire and hut (and sites) within [r] tiles. The wreck and people survive. */
+    fun destroyArea(cx: Int, cy: Int, r: Int) {
+        for (ty in cy - r..cy + r) for (tx in cx - r..cx + r) {
+            if (!map.inside(tx, ty)) continue
+            val dx = tx - cx; val dy = ty - cy
+            if (dx * dx + dy * dy > r * r) continue
+            val i = map.idx(tx, ty)
+            if (map.obj[i].toInt() != 0) { map.setObject(tx, ty, 0, 0); map.reservedBy[i] = 0 }
+            val b = map.bld[i].toInt() - 1
+            if (b >= 0) removeBuilding(b)
+        }
+    }
+
+    /** Debug: add [n] dummy walkers around a tile. They steer locally and never use pathfinding. */
+    fun spawnDummies(n: Int, tx: Int, ty: Int) {
+        var added = 0
+        var tries = 0
+        while (added < n && people.count < PERSON_CAP && tries < n * 20) {
+            tries++
+            val x = tx + rng.nextInt(61) - 30; val y = ty + rng.nextInt(61) - 30
+            if (!map.isWalkable(x, y)) continue
+            val p = people.count++
+            people.dummy[p] = true
+            people.x[p] = (x + rng.nextFloat()) * TILE; people.y[p] = (y + rng.nextFloat()) * TILE
+            people.prevX[p] = people.x[p]; people.prevY[p] = people.y[p]
+            people.sex[p] = rng.nextInt(2).toByte(); people.skin[p] = rng.nextInt(4).toByte(); people.hair[p] = rng.nextInt(4).toByte()
+            people.state[p] = S_WANDER.toByte()
+            val a = rng.nextFloat() * 6.2831855f
+            people.vx[p] = Math.cos(a.toDouble()).toFloat() * pcfg.speedTiles.toFloat() * TILE
+            people.vy[p] = Math.sin(a.toDouble()).toFloat() * pcfg.speedTiles.toFloat() * TILE
+            added++
+        }
+    }
+
+    fun clearDummies() { people.count = realCount }
+    val dummyCount get() = people.count - realCount
+
+    private fun stepDummy(p: Int, dt: Float) {
+        val pp = people
+        val nx = pp.x[p] + pp.vx[p] * dt
+        val ny = pp.y[p] + pp.vy[p] * dt
+        if (map.isWalkable((nx / TILE).toInt(), (ny / TILE).toInt()) && rng.nextInt(200) != 0) {
+            pp.x[p] = nx; pp.y[p] = ny
+            if (pp.vx[p] > 0f) pp.facing[p] = 0 else pp.facing[p] = 1
+        } else {
+            val a = rng.nextFloat() * 6.2831855f
+            val sp = pcfg.speedTiles.toFloat() * TILE
+            pp.vx[p] = Math.cos(a.toDouble()).toFloat() * sp; pp.vy[p] = Math.sin(a.toDouble()).toFloat() * sp
         }
     }
 
@@ -456,7 +514,7 @@ class GameSim(
             if (pp.carryAmt[p] > 0) { sendToStock(p); continue } // never leave goods in hand
             if (assignBuild(p)) continue
             val dw = deficit(KIND_WOOD); val ds = deficit(KIND_STONE)
-            val order = if (ds > dw) intArrayOf(KIND_STONE, KIND_WOOD) else intArrayOf(KIND_WOOD, KIND_STONE)
+            val order = if (ds > dw) orderStoneFirst else orderWoodFirst
             var started = false
             var wantedSomething = false
             for (k in order) {
@@ -493,6 +551,9 @@ class GameSim(
         }
         pp.timer[p] = 1f
     }
+
+    /** True when no resource is wanted that could still be fetched, so idling is correct. */
+    fun hasNothingToDo(): Boolean = deficit(KIND_WOOD) <= 0 && deficit(KIND_STONE) <= 0
 
     /** Hash of everything that matters, for the determinism test. */
     fun stateHash(): Long {
