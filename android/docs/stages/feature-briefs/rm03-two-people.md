@@ -1,5 +1,7 @@
 # Stage 3. Two people and daily life
 
+> **Feature brief kept as a source** (ROADMAP stage RM 3). It is used by development stages 2, 3 and 4 (see `../README.md`). It uses the old RM stage numbers: "stage 1" here means RM 1 (map), not development Stage 1. Stage 1 of the new plan takes only a thin slice of it.
+
 Status: not started · Depends on: stage 1 (map), stage 2b (conditions) · Sources: Gemini round 3 (detail), GPT-6 round 3 (constraints)
 
 ## 1. Short description

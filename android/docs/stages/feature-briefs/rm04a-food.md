@@ -1,5 +1,7 @@
 # Stage 4a. Food, fields, livestock
 
+> **Feature brief kept as a source** (ROADMAP stage RM 4a). It is used by development stages 3 and 8 (see `../README.md`). It uses the old RM stage numbers: "stage 3a", "stage 4" and similar here mean RM numbers, not development stages.
+
 Status: not started · Depends on: stage 3a (seasons), stage 4 (storage) · Source: GPT-6 round 3 (detailed spec), Gemini (game migration)
 
 ## 1. Short description
