@@ -61,7 +61,18 @@ object Content {
         }
     }
 
+    /** Конфіг нової гри (world.json тощо). Битий завантажений файл замінюється вбудованим. */
+    @Volatile var config: com.godhand.android.content.LoadedConfig? = null
+
+    private fun loadConfig() {
+        config = com.godhand.android.content.ConfigLoader.load(
+            { name -> File(dir, name).takeIf { it.exists() }?.readText() },
+            { name -> app.assets.open(name).use { String(it.readBytes()) } },
+        )
+    }
+
     private fun apply() {
+        loadConfig()
         Stats.load(JSONObject(String(bytes("units.json")!!)))
         Sprites.build(JSONObject(String(bytes("sprites.json")!!)))
     }
