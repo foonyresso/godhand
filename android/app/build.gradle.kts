@@ -48,7 +48,9 @@ val embedGame = tasks.register<Copy>("embedGame") {
     from(project(":game").layout.buildDirectory.dir("outputs/apk/release")) { include("*.apk"); rename { "game.apk" } }
     into(layout.buildDirectory.dir("generated/gameAssets"))
 }
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") || it.name.startsWith("lintVital") }.configureEach { dependsOn(embedGame) }
+tasks.configureEach {
+    if (name != "embedGame" && (name.contains("lint", ignoreCase = true) || (name.startsWith("merge") && name.endsWith("Assets")))) dependsOn(embedGame)
+}
 
 dependencies {
     implementation(project(":api"))
