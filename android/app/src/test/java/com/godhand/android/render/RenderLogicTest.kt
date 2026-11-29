@@ -70,3 +70,18 @@ class RenderLogicTest {
         bad(good.replace("#1f4f8a", "blue"))
     }
 }
+
+class AtlasPackTest {
+    @Test fun packsWithoutOverlapAndWithinWidth() {
+        val w = intArrayOf(16, 16, 32, 48, 16, 32)
+        val h = intArrayOf(32, 32, 32, 32, 16, 16)
+        val r = AtlasPack.pack(w, h, 64)
+        for (i in w.indices) {
+            assertTrue(r.x[i] + w[i] <= 64 && r.y[i] + h[i] <= r.height)
+            for (j in 0 until i) {
+                val sep = r.x[i] + w[i] <= r.x[j] || r.x[j] + w[j] <= r.x[i] || r.y[i] + h[i] <= r.y[j] || r.y[j] + h[j] <= r.y[i]
+                assertTrue("$i overlaps $j", sep)
+            }
+        }
+    }
+}

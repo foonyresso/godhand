@@ -4,11 +4,84 @@ import com.godhand.android.content.WorldConfig
 
 /** Map generator. Ground only for now; trees, boulders and the landing spot come in step 1d. */
 object WorldGen {
+    /**
+     * Ground, then objects, then the landing search. If no valid landing exists the rules are widened once
+     * (half the trees and boulders); if still nothing, the next seed is used. [GameMap.seed] is the seed actually used.
+     */
     fun generate(cfg: WorldConfig, seed: Long): GameMap {
-        val map = GameMap(cfg, seed)
-        generateGround(map)
-        map.recomputeAllNav()
-        return map
+        var s = seed
+        for (attempt in 0 until 50) {
+            val map = GameMap(cfg, s)
+            generateGround(map)
+            map.recomputeAllNav()
+            generateObjects(map)
+            var i = Landing.find(map, 0)
+            if (i < 0) i = Landing.find(map, 0, cfg.landing.minTrees / 2, cfg.landing.minBoulders / 2)
+            if (i >= 0) { map.landingX = i % map.width; map.landingY = i / map.width; return map }
+            s++
+        }
+        throw IllegalStateException("no valid landing for seeds $seed..$s")
+    }
+
+    /** A new random good place for the "random good place" button. [n] is the press counter. */
+    fun randomLanding(map: GameMap, n: Int): Int = Landing.find(map, n + 1)
+
+    private fun generateObjects(map: GameMap) {
+        val cfg = map.cfg
+        val g = cfg.gen
+        val w = map.width; val h = map.height; val n = map.size
+        val grass = cfg.groundIndex("grass").toByte()
+        val sand = cfg.groundIndex("sand").toByte()
+        val mountain = cfg.groundIndex("mountain").toByte()
+        val tree = cfg.objectIndex("tree")
+        val boulder = cfg.objectIndex("boulder")
+        val sF = seedInt(map.seed, 3); val sM = seedInt(map.seed, 4); val sR = seedInt(map.seed, 5); val sH = seedInt(map.seed, 6)
+        // trees: clustered noise plus moisture plus a little per-tile chance, top share of grass tiles
+        val score = FloatArray(n)
+        var cnt = 0
+        val tmp = FloatArray(n)
+        for (y in 0 until h) for (x in 0 until w) {
+            val i = y * w + x
+            if (map.ground[i] != grass) continue
+            val forest = Noise.fbm(x / 14f, y / 14f, sF, 3)
+            val moist = Noise.fbm(x / 40f, y / 40f, sM, 3)
+            val s = forest * 0.6f + moist * 0.15f + Noise.rand01(x, y, sH) * 0.25f
+            score[i] = s
+            tmp[cnt++] = s
+        }
+        val treeT = quantile(tmp, cnt, 1.0 - g.forestDensity)
+        for (y in 0 until h) for (x in 0 until w) {
+            val i = y * w + x
+            if (map.ground[i] == grass && score[i] >= treeT) map.setObject(x, y, tree, cfg.objects[tree - 1].amount)
+        }
+        // boulders: land tiles, more near mountains; top share of land tiles
+        val prox = FloatArray(n)
+        val r = 5
+        for (y in 0 until h) for (x in 0 until w) {
+            if (map.ground[y * w + x] != mountain) continue
+            for (dy in -r..r) for (dx in -r..r) {
+                val nx = x + dx; val ny = y + dy
+                if (map.inside(nx, ny)) prox[ny * w + nx] += 1f
+            }
+        }
+        cnt = 0
+        val bs = FloatArray(n)
+        for (y in 0 until h) for (x in 0 until w) {
+            val i = y * w + x
+            val gi = map.ground[i]
+            if ((gi != grass && gi != sand) || map.obj[i].toInt() != 0) continue
+            val s = minOf(prox[i] / 40f, 1f) * 0.4f + Noise.fbm(x / 10f, y / 10f, sR, 2) * 0.2f + Noise.rand01(x, y, sH + 1) * 0.4f
+            bs[i] = s
+            tmp[cnt++] = s
+        }
+        val landTiles = (0 until n).count { map.ground[it] == grass || map.ground[it] == sand }
+        val boulderT = quantile(tmp, cnt, 1.0 - g.boulderDensity * landTiles / maxOf(cnt, 1))
+        for (y in 0 until h) for (x in 0 until w) {
+            val i = y * w + x
+            val gi = map.ground[i]
+            if ((gi == grass || gi == sand) && map.obj[i].toInt() == 0 && bs[i] >= boulderT && bs[i] > 0f)
+                map.setObject(x, y, boulder, cfg.objects[boulder - 1].amount)
+        }
     }
 
     private fun seedInt(seed: Long, salt: Int) = (seed xor (seed ushr 32)).toInt() * 31 + salt * 7919

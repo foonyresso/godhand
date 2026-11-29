@@ -11,6 +11,8 @@ class GroundBake(private val map: GameMap, art: ArtConfig) {
 
     companion object {
         const val CHUNK_PX = CHUNK * CELL
+        const val TREE_PIXEL = 0xFF1B3A22.toInt()
+        const val BOULDER_PIXEL = 0xFF9A9AA0.toInt()
         fun chunkBytes565() = CHUNK_PX * CHUNK_PX * 2
     }
 
@@ -29,6 +31,13 @@ class GroundBake(private val map: GameMap, art: ArtConfig) {
 
     /** One pixel per tile, for far zoom. */
     fun bakeOverview(out: IntArray) {
-        for (i in 0 until map.size) out[i] = overview[map.ground[i].toInt()]
+        for (i in 0 until map.size) out[i] = overviewColor(i)
+    }
+
+    /** Overview colour of one tile: dark pixels for objects, ground colour otherwise. */
+    fun overviewColor(i: Int): Int = when (map.obj[i].toInt()) {
+        1 -> TREE_PIXEL
+        2 -> BOULDER_PIXEL
+        else -> overview[map.ground[i].toInt()]
     }
 }

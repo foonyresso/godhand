@@ -81,3 +81,48 @@ class MapTest {
         bad(good.replace("\"landing\"", "\"landing_x\""))
     }
 }
+
+class ObjectsTest {
+    private val cfg = TestData.world
+
+    /** A2 (objects and landing part) */
+    @Test fun objectMetricsAndLandingFor50Seeds() {
+        val grass = cfg.groundIndex("grass"); val sand = cfg.groundIndex("sand")
+        for (seed in 1L..50L) {
+            val m = WorldGen.generate(cfg, seed)
+            var grassN = 0; var landN = 0; var trees = 0; var boulders = 0
+            for (i in 0 until m.size) {
+                val g = m.ground[i].toInt()
+                if (g == grass) grassN++
+                if (g == grass || g == sand) landN++
+                when (m.obj[i].toInt()) { 1 -> trees++; 2 -> boulders++ }
+            }
+            assertTrue("seed $seed trees ${trees.toDouble() / grassN}", trees.toDouble() / grassN in 0.08..0.25)
+            assertTrue("seed $seed boulders ${boulders.toDouble() / landN}", boulders.toDouble() / landN in 0.005..0.02)
+            assertTrue("seed $seed landing", m.landingX >= 0)
+            assertEquals("seed $seed landing valid", null, Landing.check(m, m.landingX, m.landingY, cfg.landing,
+                cfg.landing.minTrees / 2, cfg.landing.minBoulders / 2))
+            // chunk counters match the layers
+            val sumTree = m.chunkNodes[1].sumOf { it.toInt() }
+            assertEquals(trees, sumTree)
+        }
+    }
+
+    @Test fun landingRejectsWaterAndBorder() {
+        val m = WorldGen.generate(cfg, 3)
+        assertTrue(Landing.check(m, 2, 2, cfg.landing) != null)
+        var water = -1
+        for (i in 0 until m.size) if (cfg.ground[m.ground[i].toInt()].id.endsWith("water") && i % m.width in 60..190 && i / m.width in 60..190) { water = i; break }
+        if (water >= 0) assertEquals(Landing.R_WATER, Landing.check(m, water % m.width, water / m.width, cfg.landing))
+    }
+
+    @Test fun crashClearsAndScorches() {
+        val m = WorldGen.generate(cfg, 4)
+        val x = m.landingX; val y = m.landingY
+        Landing.applyCrash(m, x, y)
+        for (dy in -3..3) for (dx in -3..3) assertEquals(0, m.obj[m.idx(x + dx, y + dy)].toInt())
+        val sc = cfg.groundIndex("scorched")
+        for (dy in -2..2) for (dx in -2..2) assertEquals(sc, m.ground[m.idx(x + dx, y + dy)].toInt())
+        assertEquals(m.chunkNodes[1].sumOf { it.toInt() }, (0 until m.size).count { m.obj[it].toInt() == 1 })
+    }
+}
