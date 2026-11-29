@@ -33,6 +33,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         if: steps.changes.outputs.shell == 'true'
         with: { gradle-version: '8.9' }
+      # Юніт-тести пакета game (JVM, без пристрою). Падіння тестів блокує збірку.
+      - name: Unit tests
+        if: steps.changes.outputs.shell == 'true'
+        run: gradle testDebugUnitTest
+        working-directory: android
       # Номер збірки = versionCode. Апдейтер порівнює його з тегом android-vN.
       - name: Build APK
         if: steps.changes.outputs.shell == 'true'

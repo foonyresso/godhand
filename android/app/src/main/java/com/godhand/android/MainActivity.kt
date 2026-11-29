@@ -23,6 +23,7 @@ class MainActivity : Activity() {
         super.onResume()
         view.start()
         updater.onResume() // продовжити, лише якщо щойно дали дозвіл
+        if (view.inMenu) updater.tryAutoInstall()
     }
     override fun onPause() { super.onPause(); view.stop() }
 

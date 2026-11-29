@@ -39,6 +39,10 @@ class Updater(private val activity: Activity, private val onContentUpdated: () -
     private val apk = File(File(activity.cacheDir, "updates").apply { mkdirs() }, "update.apk")
     private var busy = false
     private var permissionPending = false
+    private var autoInstallPending = false
+
+    /** Хост каже, чи можна зараз ставити оновлення (ні, поки відкрита партія). */
+    @Volatile var canInstallNow: () -> Boolean = { true }
 
     fun check() {
         if (busy) return
@@ -84,7 +88,8 @@ class Updater(private val activity: Activity, private val onContentUpdated: () -
             label = "застосунку"
             downloadFile(apkUrl, apk, 0, 1, 0L)
             state = UpdateState.READY
-            main.post { install() }
+            autoInstallPending = true
+            main.post { tryAutoInstall() }
             return
         }
         if (bestContent != null && bestContent.n > Content.version) {
@@ -172,8 +177,32 @@ class Updater(private val activity: Activity, private val onContentUpdated: () -
         }
     }
 
+    /** Встановити, якщо оновлення вже завантажене й очікує на меню. Хост викликає це при виході в меню. */
+    fun tryAutoInstall() {
+        if (autoInstallPending) requestInstall()
+    }
+
+    /** Те саме для натискання кнопки: посеред партії не ставимо, а чекаємо меню. */
+    fun requestInstall() {
+        if (state != UpdateState.READY) return
+        if (!canInstallNow()) { autoInstallPending = true; return }
+        autoInstallPending = false
+        install()
+    }
+
+    fun statusText(): String? = when (state) {
+        UpdateState.CHECKING -> "Перевірка оновлень…"
+        UpdateState.DOWNLOADING -> "Завантаження $label v$newVersion: ${(progress * 100).toInt()}%"
+        UpdateState.READY ->
+            if (canInstallNow()) "Оновлення v$newVersion готове. Натисни «Оновити»"
+            else "Оновлення v$newVersion готове: встановиться в меню"
+        UpdateState.UP_TO_DATE -> message.ifEmpty { "Остання версія" }
+        UpdateState.ERROR -> "Помилка оновлення: $message"
+        else -> null
+    }
+
     /** Запустити встановлення завантаженого APK (потрібен дозвіл на встановлення з цього джерела). */
-    fun install() {
+    private fun install() {
         if (state != UpdateState.READY || !apk.exists()) return
         if (!activity.packageManager.canRequestPackageInstalls()) {
             permissionPending = true
