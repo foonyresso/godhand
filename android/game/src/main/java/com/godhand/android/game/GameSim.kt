@@ -19,10 +19,14 @@ class GameSim(
     val gathered = IntArray(KIND_COUNT)    // everything ever taken out of nodes
     val spent = IntArray(KIND_COUNT)       // everything paid for buildings
     var time = 0f
-    private var plannerAcc = 0f
+    /** Seconds of play at x1 since the start: the world clock (a Double, long runs keep their precision). */
+    var worldSeconds = 0.0; internal set
+    val calendar = WorldCalendar(world.calendar)
+    val day get() = calendar.day(worldSeconds)
+    internal var plannerAcc = 0f
     private val scratchPath = IntArray(PATH_CAP)
     /** Own stream for looks of people (age, traits, skills): the main stream stays as before, seeds keep their maps. */
-    private val charRng = SimRng(map.seed xor 0x2545F4914F6CDD1DL)
+    internal val charRng = SimRng(map.seed xor 0x2545F4914F6CDD1DL)
 
     /** Things the UI should announce (toasts). Drained by the UI. */
     val events = ArrayList<Int>()
@@ -30,14 +34,14 @@ class GameSim(
     val levelUps = ArrayList<Int>()
     /** Experience curve of skills, built from people.json. */
     val curve = SkillCurve(pcfg.skills)
-    var stage1Done = false; private set
+    var stage1Done = false; internal set
     /** Gather trips (node -> wreck -> deposit): data for the day-length decision in Stage 2. */
-    var tripCount = 0; private set
-    var tripSeconds = 0f; private set
+    var tripCount = 0; internal set
+    var tripSeconds = 0f; internal set
     fun averageTripSeconds(): Float = if (tripCount == 0) 0f else tripSeconds / tripCount
 
     /** Survivors (stress walkers are appended after them). */
-    var realCount = 0; private set
+    var realCount = 0; internal set
     private val orderWoodFirst = intArrayOf(KIND_WOOD, KIND_STONE)
     private val orderStoneFirst = intArrayOf(KIND_STONE, KIND_WOOD)
 
@@ -130,6 +134,7 @@ class GameSim(
 
     fun step(dt: Float) {
         time += dt
+        worldSeconds += dt
         val pp = people
         for (p in 0 until pp.count) { pp.prevX[p] = pp.x[p]; pp.prevY[p] = pp.y[p] }
         for (p in 0 until pp.count) if (!pp.dummy[p]) updatePerson(p, dt) else stepDummy(p, dt)
@@ -655,6 +660,7 @@ class GameSim(
     fun stateHash(): Long {
         var h = map.hash()
         fun mix(v: Long) { h = (h xor v) * 1099511628211L }
+        mix(java.lang.Double.doubleToLongBits(worldSeconds)); mix(rng.state); mix(charRng.state)
         for (p in 0 until people.count) {
             mix(java.lang.Float.floatToIntBits(people.x[p]).toLong()); mix(java.lang.Float.floatToIntBits(people.y[p]).toLong())
             mix(people.state[p].toLong()); mix(people.carryAmt[p].toLong())

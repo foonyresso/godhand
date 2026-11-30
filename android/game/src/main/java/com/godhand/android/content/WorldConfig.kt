@@ -15,7 +15,11 @@ class WorldConfig(
     val mapW: Int, val mapH: Int,
     val ground: List<GroundDef>, val objects: List<ObjectDef>,
     val gen: GenParams, val landing: LandingRules,
+    val calendar: CalendarConfig = CalendarConfig.DEFAULT,
 ) {
+    /** The same content with another map size: a loaded save keeps the size its map was made with. */
+    fun withMapSize(w: Int, h: Int) = WorldConfig(w, h, ground, objects, gen, landing, calendar)
+
     fun groundIndex(id: String): Int = ground.indexOfFirst { it.id == id }
     /** Object byte in the map layer: 1-based position in the list (0 = none). */
     fun objectIndex(id: String): Int = objects.indexOfFirst { it.id == id } + 1
@@ -60,7 +64,7 @@ class WorldConfig(
             val l = v.obj(root, "landing")
             val landing = LandingRules(v.int(l, "minBorderDistance"), v.int(l, "minTrees"), v.int(l, "minBoulders"), v.int(l, "radius"))
             if (landing.radius < 4 || landing.radius > 30) v.fail("bad landing radius")
-            return WorldConfig(w, h, ground, objects, gen, landing)
+            return WorldConfig(w, h, ground, objects, gen, landing, CalendarConfig.parse(root, v))
         }
     }
 }

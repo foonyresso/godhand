@@ -14,10 +14,12 @@ object GameContent {
 
     @Volatile var config: LoadedConfig? = null
     @Volatile var shellVersion = 0
+    @Volatile var packageVersion = 0
 
     fun init(h: GameHost) {
         host = h
         shellVersion = h.shellVersion
+        packageVersion = h.packageVersion
     }
 
     fun load() {
