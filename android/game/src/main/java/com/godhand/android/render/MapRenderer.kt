@@ -42,7 +42,9 @@ class MapRenderer(private val map: GameMap, art: ArtConfig) {
     init {
         val px = IntArray(map.size)
         bake.bakeOverview(px)
-        overview = Bitmap.createBitmap(px, map.width, map.height, Bitmap.Config.ARGB_8888)
+        // createBitmap(colors, ...) дає незмінну картинку, а setPixel/setPixels потребують змінної
+        overview = Bitmap.createBitmap(map.width, map.height, Bitmap.Config.ARGB_8888)
+        overview.setPixels(px, 0, map.width, 0, 0, map.width, map.height)
     }
 
     /** Call when a tile's overview colour changes (an object disappears). */
