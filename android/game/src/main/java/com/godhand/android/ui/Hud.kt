@@ -6,10 +6,11 @@ import android.graphics.Paint
 import android.graphics.RectF
 import com.godhand.android.game.*
 
-/** Speed buttons (pause, x1, x2, x5) and the menu button. More panels arrive in later steps. */
+/** Speed buttons, menu and stock buttons, two key counters, goal line. Everything long (all resources, people) lives in windows. */
 class Hud {
     private val speedRects = Array(4) { RectF() }
     private val menuRect = RectF()
+    private val stockRect = RectF()
     private val meteorRect = RectF()
     private val stressRect = RectF()
     private val clearStressRect = RectF()
@@ -20,6 +21,7 @@ class Hud {
     fun layout(w: Int, h: Int) {
         for (i in 0 until 4) speedRects[i].set(w - 16f - (4 - i) * 112f + 8f, 16f, w - 16f - (4 - i) * 112f + 112f, 86f)
         menuRect.set(16f, 124f, 176f, 190f)
+        stockRect.set(16f, 202f, 176f, 268f)
         meteorRect.set(w - 336f, h - 96f, w - 16f, h - 16f)
         stressRect.set(w - 336f, 96f, w - 176f, 156f)
         clearStressRect.set(w - 168f, 96f, w - 16f, 156f)
@@ -28,6 +30,7 @@ class Hud {
     fun draw(c: Canvas, p: Paint, speed: Int) {
         for (i in 0 until 4) UiStyle.button(c, p, speedRects[i], labels[i], active = speeds[i] == speed)
         UiStyle.button(c, p, menuRect, "Меню")
+        UiStyle.button(c, p, stockRect, "Склад")
     }
 
     /** New speed if a speed button was hit, else -1. */
@@ -37,6 +40,7 @@ class Hud {
     }
 
     fun hitMenu(x: Float, y: Float) = menuRect.contains(x, y)
+    fun hitStock(x: Float, y: Float) = stockRect.contains(x, y)
     fun hitMeteor(x: Float, y: Float) = meteorRect.contains(x, y)
     fun hitStress(x: Float, y: Float) = stressRect.contains(x, y)
     fun hitClearStress(x: Float, y: Float) = clearStressRect.contains(x, y)
@@ -56,34 +60,6 @@ class Hud {
         c.drawText("Дерево ${sim.stock[KIND_WOOD]}", 30f, 91f, p)
         p.color = Color.rgb(200, 200, 210)
         c.drawText("Камінь ${sim.stock[KIND_STONE]}", 230f, 91f, p)
-    }
-
-    /** One activity line per survivor, bottom left. */
-    fun drawActivity(c: Canvas, p: Paint, sim: GameSim, h: Int) {
-        val n = minOf(sim.realCount, 4)
-        if (n == 0) return
-        val top = h - 24f - n * 40f
-        UiStyle.panel(c, p, 16f, top - 10f, 640f, h - 14f)
-        p.textAlign = Paint.Align.LEFT
-        p.textSize = 26f
-        for (i in 0 until n) {
-            p.color = Color.WHITE
-            c.drawText("${sim.nameOf(i)}: ${activityText(sim.people.activity[i].toInt())}", 30f, top + 26f + i * 40f, p)
-        }
-    }
-
-    private fun activityText(a: Int): String = when (a) {
-        A_WANDER -> "гуляє біля табору"
-        A_TO_TREE -> "йде до дерева"
-        A_CHOP -> "рубає дерево"
-        A_TO_BOULDER -> "йде до валуна"
-        A_BREAK -> "розбиває валун"
-        A_CARRY -> "несе до уламків корабля"
-        A_TO_SITE -> "йде на будівництво"
-        A_BUILD -> "будує"
-        A_NO_NODES -> "поблизу нічого немає"
-        A_NO_PATH -> "не знає, як пройти"
-        else -> "чекає"
     }
 
     // ---- goals and toasts ----

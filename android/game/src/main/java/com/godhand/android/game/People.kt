@@ -1,6 +1,7 @@
 package com.godhand.android.game
 
 const val PERSON_CAP = 6000 // stress mode needs no resizing; only 2 slots are used in play
+const val BLACK_SLOTS = 8   // unreachable nodes remembered per person
 const val PATH_CAP = 160    // tiles per path buffer
 
 // person states
@@ -29,6 +30,15 @@ const val A_NO_PATH = 10
 const val KIND_NONE = 0
 const val KIND_WOOD = 1
 const val KIND_STONE = 2
+const val KIND_COUNT = 3 // KIND_NONE + resources; the stock window lists 1 until KIND_COUNT
+
+/** Basic person model for the card (GAME_DESIGN 4.2-4.4): traits are a bit mask, skills are 0-20 per job. */
+const val TRAIT_COUNT = 6
+const val SKILL_COUNT = 3
+const val SK_WOOD = 0
+const val SK_STONE = 1
+const val SK_BUILD = 2
+const val SKILL_MAX = 20
 
 /** People as parallel arrays (SoA). Positions are floats in world units; prevX/prevY are for render interpolation. */
 class People {
@@ -48,6 +58,10 @@ class People {
     val skin = ByteArray(PERSON_CAP)
     val hair = ByteArray(PERSON_CAP)
     val facing = ByteArray(PERSON_CAP)           // 0 right, 1 left
+    val age = ByteArray(PERSON_CAP)              // years
+    val traits = IntArray(PERSON_CAP)            // bit mask over TRAIT_COUNT
+    val skills = ByteArray(PERSON_CAP * SKILL_COUNT) // 0..SKILL_MAX per job, see SK_*
+    val freeJob = BooleanArray(PERSON_CAP)       // gathering with no task waiting: any task takes priority
     val dummy = BooleanArray(PERSON_CAP)         // stress walkers: local steering, no pathfinding
 
     // path following: a pooled buffer, PATH_CAP tiles per person
@@ -61,14 +75,18 @@ class People {
     val goalH = IntArray(PERSON_CAP)
     val goalAdj = BooleanArray(PERSON_CAP)
     // a node this person failed to reach is skipped for a while
-    val blackTile = IntArray(PERSON_CAP) { -1 }
-    val blackUntil = FloatArray(PERSON_CAP)
+    val blackTile = IntArray(PERSON_CAP * BLACK_SLOTS) { -1 }  // ring of BLACK_SLOTS tiles per person
+    val blackUntil = FloatArray(PERSON_CAP * BLACK_SLOTS)
+    val blackHead = ByteArray(PERSON_CAP)
     val reservedSince = FloatArray(PERSON_CAP)
     val tripStart = FloatArray(PERSON_CAP)
     val siteJob = IntArray(PERSON_CAP) { -1 } // building index being built, or -1
     // dummy walkers
     val vx = FloatArray(PERSON_CAP)
     val vy = FloatArray(PERSON_CAP)
+
+    fun skill(p: Int, k: Int) = skills[p * SKILL_COUNT + k].toInt()
+    fun hasTrait(p: Int, t: Int) = (traits[p] shr t) and 1 == 1
 
     fun tileX(i: Int) = (x[i] / TILE).toInt()
     fun tileY(i: Int) = (y[i] / TILE).toInt()

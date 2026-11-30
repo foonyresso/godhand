@@ -46,7 +46,7 @@ Estimate from a small throw-away model (two workers, 2 tiles/s, 4-12 tiles to tr
 - **People:** a small SoA array, a job state machine, tile pathfinding, node reservation.
 - **Buildings:** wreck, campfire, hut, with construction sites.
 - **Fixed-step simulation** with pause, x1, x2, x5 and render interpolation.
-- **HUD:** wood and stone counters, speed buttons, goals panel, one activity line per survivor, toasts.
+- **HUD:** wood and stone counters, speed buttons, goals panel, a "Склад" button (stock window), tap a person for the card (no activity list), toasts.
 - **God power:** the existing meteor, as a map-object destroyer.
 - **Content:** four new JSON files (world, buildings, people, art) loaded with validation and bundled fallback.
 - **Tooling:** frame-time p95 and GC readout, stress button (spawn dummy walkers), JVM unit tests in CI.

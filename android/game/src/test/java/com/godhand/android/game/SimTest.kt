@@ -221,3 +221,50 @@ class MeteorAndSoakTest {
         for (k in 1..2) assertTrue(sim.gathered[k] >= sim.stock[k] + sim.spent[k])
     }
 }
+
+class IdleGatherAndCardTest {
+    /** Without any task the survivors keep gathering: the stock grows past the plan targets. */
+    @Test fun survivorsKeepGatheringWithoutTasks() {
+        val sim = SimFactory.start(3)
+        repeat(30 * 400) { sim.step(1f / 30f) }
+        assertTrue(sim.stage1Done)
+        val before = sim.gathered[KIND_WOOD] + sim.gathered[KIND_STONE]
+        repeat(30 * 400) { sim.step(1f / 30f) }
+        val after = sim.gathered[KIND_WOOD] + sim.gathered[KIND_STONE]
+        assertTrue("nothing gathered while idle: $before -> $after", after > before)
+        assertTrue(sim.stock[KIND_WOOD] > 20 || sim.stock[KIND_STONE] > 10)
+    }
+
+    /** A task beats free gathering: a destroyed hut is rebuilt while everybody was gathering for the stock. */
+    @Test fun taskBeatsFreeGathering() {
+        val sim = SimFactory.start(4)
+        repeat(30 * 400) { sim.step(1f / 30f) }
+        val hutI = SimFactory.buildings.index("hut")
+        sim.removeBuilding(sim.buildings.find(hutI, true))
+        var t = 0f
+        while (t < 300f && sim.buildings.find(hutI, true) < 0) { sim.step(1f / 30f); t += 1f / 30f }
+        assertTrue("hut not rebuilt in 300 s", sim.buildings.find(hutI, true) >= 0)
+        for (k in 1..2) assertTrue(sim.gathered[k] >= sim.stock[k] + sim.spent[k])
+    }
+
+    /** Free gathering stops at the cap. */
+    @Test fun freeGatheringRespectsTheCap() {
+        val sim = SimFactory.start(5)
+        repeat(30 * 60 * 20) { sim.step(1f / 30f) }
+        val cap = sim.pcfg.wreckCap
+        for (k in 1..2) assertTrue("kind $k stock ${sim.stock[k]}", sim.stock[k] <= cap + sim.pcfg.carry)
+    }
+
+    @Test fun peopleHaveBasicCharacter() {
+        val sim = SimFactory.start(7)
+        for (p in 0 until sim.realCount) {
+            assertTrue(sim.people.age[p] in 18..40)
+            assertEquals(2, Integer.bitCount(sim.people.traits[p]))
+            assertTrue(sim.people.traits[p] < (1 shl TRAIT_COUNT))
+            for (k in 0 until SKILL_COUNT) assertTrue(sim.people.skill(p, k) in 0..SKILL_MAX)
+        }
+        // the same seed gives the same people
+        val again = SimFactory.start(7)
+        for (p in 0 until sim.realCount) assertEquals(sim.people.traits[p], again.people.traits[p])
+    }
+}

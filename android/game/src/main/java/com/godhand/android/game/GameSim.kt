@@ -15,12 +15,14 @@ class GameSim(
     val rng = SimRng(map.seed xor 0x5DEECE66DL)
     val people = People()
     val buildings = Buildings()
-    val stock = IntArray(3)       // index = KIND_*
-    val gathered = IntArray(3)    // everything ever taken out of nodes
-    val spent = IntArray(3)       // everything paid for buildings
+    val stock = IntArray(KIND_COUNT)       // index = KIND_*
+    val gathered = IntArray(KIND_COUNT)    // everything ever taken out of nodes
+    val spent = IntArray(KIND_COUNT)       // everything paid for buildings
     var time = 0f
     private var plannerAcc = 0f
     private val scratchPath = IntArray(PATH_CAP)
+    /** Own stream for looks of people (age, traits, skills): the main stream stays as before, seeds keep their maps. */
+    private val charRng = SimRng(map.seed xor 0x2545F4914F6CDD1DL)
 
     /** Things the UI should announce (toasts). Drained by the UI. */
     val events = ArrayList<Int>()
@@ -77,8 +79,20 @@ class GameSim(
         people.nameIdx[p] = rng.nextInt(names.size).toShort()
         people.state[p] = S_IDLE.toByte()
         people.timer[p] = 0.5f
+        rollCharacter(p)
         realCount = people.count
         return p
+    }
+
+    /** Basic character: adult age, two different traits, small starting skills. Traits and skills do not change work yet (Stage 12). */
+    private fun rollCharacter(p: Int) {
+        val pp = people
+        pp.age[p] = (18 + charRng.nextInt(18)).toByte()
+        val a = charRng.nextInt(TRAIT_COUNT)
+        var b = charRng.nextInt(TRAIT_COUNT - 1)
+        if (b >= a) b++
+        pp.traits[p] = (1 shl a) or (1 shl b)
+        for (k in 0 until SKILL_COUNT) pp.skills[p * SKILL_COUNT + k] = charRng.nextInt(7).toByte()
     }
 
     fun nameOf(p: Int): String =
@@ -321,6 +335,7 @@ class GameSim(
         val t = people.jobTile[p]
         if (t >= 0 && map.reservedBy[t].toInt() == p + 1) map.reservedBy[t] = 0
         people.jobTile[p] = -1
+        people.freeJob[p] = false
     }
 
     /** The node vanished, timed out or cannot be reached: drop the job and go back to the planner. */
@@ -370,8 +385,12 @@ class GameSim(
         tripCount++; tripSeconds += time - pp.tripStart[p]
         val kind = pp.carryKind[p].toInt()
         pp.carryAmt[p] = 0; pp.carryKind[p] = 0
-        // keep working the same node if it still exists and the stock is still short
-        if (nodeAlive(p) && deficit(kind) > 0) {
+        // keep working the same node if it still exists and the stock is still short (a task),
+        // or, for free gathering, while no task is waiting and the stock is below the cap
+        val task = nodeAlive(p) && deficit(kind) > 0
+        val free = !task && nodeAlive(p) && pp.freeJob[p] && stock[kind] < pcfg.wreckCap && !taskWaiting()
+        if (task || free) {
+            if (task) pp.freeJob[p] = false
             val t = pp.jobTile[p]
             if (startPath(p, t % map.width, t / map.width, 1, 1, true)) {
                 pp.tripStart[p] = time
@@ -397,6 +416,7 @@ class GameSim(
         val pp = people
         for (p in 0 until pp.count) {
             if (pp.dummy[p]) continue
+            if (pp.freeJob[p]) continue // free gathering never counts as covering a task
             when (pp.state[p].toInt()) {
                 S_WALK_TO_NODE, S_WORK_NODE -> {
                     val t = pp.jobTile[p]
@@ -408,7 +428,19 @@ class GameSim(
         return needed(kind) - stock[kind] - inflight
     }
 
-    private fun blacklisted(p: Int, tile: Int) = people.blackTile[p] == tile && time < people.blackUntil[p]
+    private fun blacklisted(p: Int, tile: Int): Boolean {
+        val base = p * BLACK_SLOTS
+        for (k in 0 until BLACK_SLOTS) if (people.blackTile[base + k] == tile && time < people.blackUntil[base + k]) return true
+        return false
+    }
+
+    /** Remember an unreachable node for a while. Several are kept: a cluster of walled-in boulders must not stall the search. */
+    private fun blacklist(p: Int, tile: Int) {
+        val pp = people
+        val k = p * BLACK_SLOTS + pp.blackHead[p]
+        pp.blackTile[k] = tile; pp.blackUntil[k] = time + pcfg.blacklistSeconds.toFloat()
+        pp.blackHead[p] = ((pp.blackHead[p] + 1) % BLACK_SLOTS).toByte()
+    }
 
     /** Nearest free node of [objType] around the person, searching chunk rings outward. */
     fun findNode(p: Int, objType: Int): Int {
@@ -439,10 +471,10 @@ class GameSim(
     }
 
     /** Try to give [p] a gathering job for [kind]. Returns true if a job was started. */
-    private fun assignGather(p: Int, kind: Int): Boolean {
+    private fun assignGather(p: Int, kind: Int, free: Boolean = false): Boolean {
         val pp = people
         val objType = if (kind == KIND_WOOD) world.objectIndex("tree") else world.objectIndex("boulder")
-        repeat(3) {
+        repeat(6) {
             val node = findNode(p, objType)
             if (node < 0) { pp.activity[p] = A_NO_NODES.toByte(); return false }
             pp.jobTile[p] = node
@@ -452,10 +484,11 @@ class GameSim(
                 pp.tripStart[p] = time
                 pp.state[p] = S_WALK_TO_NODE.toByte()
                 pp.activity[p] = (if (kind == KIND_WOOD) A_TO_TREE else A_TO_BOULDER).toByte()
+                pp.freeJob[p] = free
                 return true
             }
             release(p)
-            pp.blackTile[p] = node; pp.blackUntil[p] = time + pcfg.blacklistSeconds.toFloat()
+            blacklist(p, node)
             pp.activity[p] = A_NO_PATH.toByte()
         }
         return false
@@ -507,18 +540,29 @@ class GameSim(
     private fun onPathFailed(p: Int) {
         val pp = people
         val t = pp.jobTile[p]
-        if (t >= 0) { pp.blackTile[p] = t; pp.blackUntil[p] = time + pcfg.blacklistSeconds.toFloat() }
+        if (t >= 0) blacklist(p, t)
         release(p)
         pp.state[p] = S_IDLE.toByte(); pp.timer[p] = 0.5f; pp.activity[p] = A_NO_PATH.toByte()
     }
 
     // ======================= planner =======================
 
+    /** True when some task needs hands now: a site without a builder, or a resource the plan still lacks. */
+    private fun taskWaiting(): Boolean {
+        for (b in 0 until buildings.count)
+            if (buildings.alive[b] && buildings.state[b].toInt() == B_SITE && buildings.builder[b] == -1) return true
+        return deficit(KIND_WOOD) > 0 || deficit(KIND_STONE) > 0
+    }
+
     private fun plan() {
         val pp = people
         tryStartConstruction()
+        val taskNow = taskWaiting()
         for (p in 0 until pp.count) {
-            if (pp.dummy[p] || pp.state[p].toInt() != S_IDLE.toInt() || pp.timer[p] > 0f) continue
+            if (pp.dummy[p]) continue
+            // tasks beat free gathering: drop a free trip that has not started working yet
+            if (taskNow && pp.freeJob[p] && pp.state[p].toInt() == S_WALK_TO_NODE && pp.carryAmt[p].toInt() == 0) abortJob(p)
+            if (pp.state[p].toInt() != S_IDLE.toInt() || pp.timer[p] > 0f) continue
             if (pp.carryAmt[p] > 0) { sendToStock(p); continue } // never leave goods in hand
             if (assignBuild(p)) continue
             val dw = deficit(KIND_WOOD); val ds = deficit(KIND_STONE)
@@ -532,8 +576,19 @@ class GameSim(
             }
             if (started) continue
             if (wantedSomething) { pp.timer[p] = 2f; continue } // nothing in reach or no path: wait and say so
+            if (assignFreeGather(p)) continue
             wander(p)
         }
+    }
+
+    /** No task: keep gathering for the stock (tasks may appear later). Takes the scarcer resource first, up to the cap. */
+    private fun assignFreeGather(p: Int): Boolean {
+        val first = if (stock[KIND_STONE] < stock[KIND_WOOD]) orderStoneFirst else orderWoodFirst
+        for (k in first) {
+            if (stock[k] >= pcfg.wreckCap) continue
+            if (assignGather(p, k, free = true)) return true
+        }
+        return false
     }
 
     private fun home(): Int {
