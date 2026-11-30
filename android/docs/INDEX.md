@@ -17,14 +17,14 @@ Never read: `BRIEF.md` (generated copy of everything), `answers/*` (raw answers 
 | Open questions of the author | `OPEN_QUESTIONS.md` | 5 KB |
 | Layers and rules of the Godot prototype | `ARCHITECTURE.md` (root) | 8 KB |
 
-## GAME_DESIGN.md (795 lines) by topic
+## GAME_DESIGN.md (807 lines) by topic
 
 | Sections | About |
 |---|---|
 | 0, 1 | one-paragraph pitch; what already exists |
 | 2.1-2.6 | map size, biomes, generator, fog, day/night/seasons/weather, other worlds |
 | 3.1-3.5 | resources, sources on map, storage and logistics, production chains, food and farming |
-| 4.1-4.7 | births and family, needs, person data, person card, classes, careers, traits and relations |
+| 4.1-4.7 | births and family, needs, person data, person card, **4.4a skills and levels (1-99, xp curve)**, classes, careers, traits and relations |
 | 5.1-5.7 | town centre, how settlement chooses what to build (core), building catalogue, roads, defence, many settlements, city planning |
 | 6.1-6.4 | eras, tech tree, culture and religion, laws |
 | 7.1-7.6 | monsters, lairs, behaviour, human war, diplomacy, bosses and threats |
@@ -55,7 +55,7 @@ Android (`android/`), Kotlin. Rules about shell vs game: root `CLAUDE.md`.
 |---|---|
 | Shell (rarely touched, needs APK) | `app/` (MainActivity, Updater, CodeLoader), `api/Api.kt` |
 | Game entry, screens | `game/.../GameEntryImpl.kt`, `Screen.kt`, `ArenaScreen.kt` (old arena), `ui/PlayScreen.kt` (new game) |
-| Simulation (no Android code) | `game/.../game/GameSim.kt` (main loop, people), `People.kt`, `Pathfinder.kt`, `SimClock.kt`, `SimRng.kt` |
+| Simulation (no Android code) | `game/.../game/GameSim.kt` (main loop, people), `People.kt`, `Skills.kt` (skill xp curve), `Pathfinder.kt`, `SimClock.kt`, `SimRng.kt` |
 | Map and generation | `game/GameMap.kt`, `WorldGen.kt`, `Noise.kt`, `Landing.kt` (crash site choice), `GroundBake.kt` |
 | Buildings | `game/Buildings.kt`, `content/BuildingsConfig.kt`, `content/buildings.json` |
 | Rendering | `render/` (MapRenderer, WorldView, Camera, WorldAtlas, SlotLru), `Sprites.kt` |
