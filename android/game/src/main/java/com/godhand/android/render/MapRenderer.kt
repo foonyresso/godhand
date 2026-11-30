@@ -60,6 +60,8 @@ class MapRenderer(private val map: GameMap, art: ArtConfig) {
     }
 
     /** Draws trees and boulders of the visible tile rectangle, row by row (bottom rows over top rows). */
+    var highlight: Highlight? = null
+
     fun drawObjects(c: Canvas, cam: Camera, hook: RowHook? = null) {
         if (overviewMode) return
         val hw = cam.viewW / 2f / cam.zoom
@@ -79,9 +81,11 @@ class MapRenderer(private val map: GameMap, art: ArtConfig) {
                 val left = tx * TILE.toFloat()
                 val bottom = (ty + 1) * TILE.toFloat()
                 if (o == 1) {
+                    highlight?.drawBehind(c, Highlight.KIND_TILE, base + tx, left + 8f, bottom - 14f, 24f, 34f)
                     dst.set(left, bottom - 32f, left + 16f, bottom)
                     c.drawBitmap(atlas.bitmap, aSrcTree[v % treeFrames], dst, pixelPaint)
                 } else {
+                    highlight?.drawBehind(c, Highlight.KIND_TILE, base + tx, left + 8f, bottom - 7f, 20f, 16f)
                     dst.set(left, bottom - 16f, left + 16f, bottom)
                     c.drawBitmap(atlas.bitmap, aSrcBoulder[v % boulderFrames], dst, pixelPaint)
                 }

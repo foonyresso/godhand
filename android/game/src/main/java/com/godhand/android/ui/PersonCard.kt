@@ -54,15 +54,6 @@ class PersonCard {
         return true
     }
 
-    /** Ring under the selected person (world coordinates; call inside the camera transform). */
-    fun drawMarker(c: Canvas, p: Paint, sim: GameSim, px: Float, py: Float) {
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = 2f
-        p.color = Color.rgb(255, 230, 90)
-        c.drawOval(px - 9f, py - 3f, px + 9f, py + 4f, p)
-        p.style = Paint.Style.FILL
-    }
-
     fun draw(c: Canvas, p: Paint, sim: GameSim) {
         val i = selected
         if (i < 0 || i >= sim.realCount) { selected = -1; return }
