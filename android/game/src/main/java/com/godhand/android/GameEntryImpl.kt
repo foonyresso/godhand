@@ -5,6 +5,7 @@ import android.view.View
 import com.godhand.android.api.GameEntry
 import com.godhand.android.api.GameHost
 import com.godhand.android.api.GameInstance
+import com.godhand.android.ui.RotatedFrame
 
 /** Точка входу коду гри: оболонка створює її за назвою з маніфесту пакета. */
 class GameEntryImpl : GameEntry {
@@ -12,8 +13,9 @@ class GameEntryImpl : GameEntry {
         GameContent.init(host)
         GameContent.load()
         val view = GameView(activity, host.updater) { host.exit() }
+        val frame = RotatedFrame(activity, view) // картинка завжди горизонтальна, телефон крутиться вільно
         return object : GameInstance {
-            override val view: View get() = view
+            override val view: View get() = frame
             override val inMenu: Boolean get() = view.inMenu
             override fun start() = view.start()
             override fun stop() = view.stop()
