@@ -61,7 +61,7 @@ class MapTest {
         val t = System.nanoTime()
         WorldGen.generate(cfg, 2)
         val ms = (System.nanoTime() - t) / 1e6
-        println("generation of 256x256: %.0f ms".format(ms))
+        println("generation of 800x800: %.0f ms".format(ms))
         assertTrue("took $ms ms", ms < 1000)
     }
 
@@ -76,7 +76,7 @@ class MapTest {
         bad("not json")
         bad(good.replace("\"deep_water\"", "\"lava\""))
         bad(good.replace("\"amount\": 3", "\"amount\": -3"))
-        bad(good.replace("\"width\": 256", "\"width\": 250"))
+        bad(good.replace("\"width\": 800", "\"width\": 790"))
         bad(good.replace("\"octaves\": 4", "\"octaves\": \"four\""))
         bad(good.replace("\"landing\"", "\"landing_x\""))
     }

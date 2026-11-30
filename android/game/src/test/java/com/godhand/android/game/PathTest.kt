@@ -9,7 +9,7 @@ import org.junit.Test
 class PathTest {
     private val cfg = TestData.world
 
-    /** Map of '.' walkable, '#' blocked, top-left aligned in a 256x256 map of grass-only ground. */
+    /** Map of '.' walkable, '#' blocked, top-left aligned in a 800x800 map of grass-only ground. */
     private fun craft(rows: List<String>): GameMap {
         val m = GameMap(cfg, 1)
         val grass = cfg.groundIndex("grass").toByte()

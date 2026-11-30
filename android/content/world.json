@@ -1,5 +1,5 @@
 {
-  "map": {"width": 256, "height": 256},
+  "map": {"width": 800, "height": 800},
   "ground": [
     {"id": "deep_water",    "walkable": false, "colors": ["#1f4f8a", "#235a9c", "#1c4a82"]},
     {"id": "shallow_water", "walkable": false, "colors": ["#2f6fb0", "#3478ba", "#2c68a8"]},
