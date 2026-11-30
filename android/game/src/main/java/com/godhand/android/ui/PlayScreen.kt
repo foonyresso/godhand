@@ -28,6 +28,7 @@ import com.godhand.android.game.save.SaveStore
 import com.godhand.android.game.save.ViewState
 import com.godhand.android.render.Camera
 import com.godhand.android.render.FrameStats
+import com.godhand.android.render.Highlight
 import com.godhand.android.render.MapRenderer
 import com.godhand.android.render.WorldView
 
@@ -62,6 +63,7 @@ class PlayScreen private constructor(
     private val hud = Hud()
     private val stockWin = StockWindow()
     private val card = PersonCard()
+    private val highlight = Highlight().also { renderer.highlight = it }
     private val clock = SimClock()
     private var gcStart = gcCount()
     private var gcStamp = System.nanoTime()
@@ -72,7 +74,7 @@ class PlayScreen private constructor(
 
     // choosing the crash site
     private var sim: GameSim? = restored?.sim
-    private var worldView: WorldView? = restored?.sim?.let { WorldView(it, renderer.atlas) }
+    private var worldView: WorldView? = restored?.sim?.let { WorldView(it, renderer.atlas, highlight) }
     private var pendingView: ViewState? = restored?.view
     private var markX = -1
     private var markY = -1
@@ -128,6 +130,8 @@ class PlayScreen private constructor(
     override fun update(dt: Float) {
         if (dt > 0f) { fps += (1f / dt - fps) * 0.05f; stats.add(dt * 1000f) }
         fxT += dt
+        highlight.update(dt)
+        syncHighlight()
         shakeT += dt
         for (k in 0 until 8) if (meteorAge[k] < 20f) meteorAge[k] += dt
         val s = sim ?: return
@@ -245,6 +249,7 @@ class PlayScreen private constructor(
             if (!hud.meteorArmed) {
                 val p = card.pick(s, cam, sx, sy)
                 if (p >= 0) card.select(p) else card.close()
+                syncHighlight()
                 return
             }
             val tx = (cam.toWorldX(sx) / TILE).toInt()
@@ -283,7 +288,7 @@ class PlayScreen private constructor(
         s.crashAt(markX - 1, markY - 1)
         sim = s
         lastAutosaveDay = s.day
-        worldView = WorldView(s, renderer.atlas)
+        worldView = WorldView(s, renderer.atlas, highlight)
         renderer.invalidateAll()
         drainDirty()
         fxT = 0f
@@ -319,7 +324,6 @@ class PlayScreen private constructor(
             if (renderer.overviewMode) wv.drawDots(c, cam)
             renderer.drawObjects(c, cam, wv)
             drawSmoke(c)
-            drawSelection(c, wv)
             drawMeteors(c)
             drawLight(c)
         } else {
@@ -362,11 +366,10 @@ class PlayScreen private constructor(
         }
     }
 
-    private fun drawSelection(c: Canvas, wv: WorldView) {
+    /** Keeps the glow on the person whose card is open (card X also drops the glow). */
+    private fun syncHighlight() {
         val i = card.selected
-        val s = sim ?: return
-        if (i < 0 || i >= s.realCount) return
-        card.drawMarker(c, paint, s, wv.personX(i), wv.personY(i))
+        if (i >= 0) highlight.select(Highlight.KIND_PERSON, i) else highlight.clear()
     }
 
     private fun drawMeteors(c: Canvas) {

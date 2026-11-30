@@ -18,7 +18,7 @@ import com.godhand.android.game.S_WORK_NODE
 import com.godhand.android.game.TILE
 
 /** Buildings and people, drawn row by row between the trees (called from MapRenderer.drawObjects). */
-class WorldView(private val sim: GameSim, private val atlas: WorldAtlas) : MapRenderer.RowHook {
+class WorldView(private val sim: GameSim, private val atlas: WorldAtlas, private val highlight: Highlight) : MapRenderer.RowHook {
     private val map = sim.map
     private val rowHead = IntArray(map.height) { -1 }
     private val next = IntArray(PERSON_CAP)
@@ -102,6 +102,8 @@ class WorldView(private val sim: GameSim, private val atlas: WorldAtlas) : MapRe
         val l = b.tx[i] * TILE.toFloat()
         val bottom = (b.ty[i] + b.h[i]) * TILE.toFloat()
         val sprH = atlas.height(name).toFloat()
+        val sprW = atlas.width(name).toFloat()
+        highlight.drawBehind(c, Highlight.KIND_BUILDING, i, l + sprW / 2f, bottom - sprH * 0.4f, sprW * 1.1f, sprH * 0.9f)
         dst.set(l, bottom - sprH, l + atlas.width(name), bottom)
         c.drawBitmap(atlas.bitmap, atlas.rect(name, frame), dst, paint)
     }
@@ -117,6 +119,7 @@ class WorldView(private val sim: GameSim, private val atlas: WorldAtlas) : MapRe
         }
         val bob = if (moving) Math.abs(Math.sin((sim.time * 12f + p).toDouble())).toFloat() * 1.5f else 0f
         val x = ix[p]; val y = iy[p] - bob
+        highlight.drawBehind(c, Highlight.KIND_PERSON, p, x, y - 7f, 20f, 22f)
         dst.set(x - 8f, y - 15f, x + 8f, y + 1f)
         c.drawBitmap(
             atlas.bitmap,
