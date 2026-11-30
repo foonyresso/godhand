@@ -3,7 +3,6 @@ package com.godhand.android.game
 /** Ukrainian texts for the person card and the stock window. Ids are the constants in People.kt and GameSim. */
 object PersonInfo {
     val TRAIT_NAMES = arrayOf("Працьовитий", "Ледачий", "Хоробрий", "Добрий", "Цікавий", "Скептик")
-    val SKILL_NAMES = arrayOf("Рубання дерев", "Видобуток каменю", "Будівництво")
 
     fun traitList(sim: GameSim, p: Int): String {
         val out = ArrayList<String>()

@@ -32,13 +32,8 @@ const val KIND_WOOD = 1
 const val KIND_STONE = 2
 const val KIND_COUNT = 3 // KIND_NONE + resources; the stock window lists 1 until KIND_COUNT
 
-/** Basic person model for the card (GAME_DESIGN 4.2-4.4): traits are a bit mask, skills are 0-20 per job. */
+/** Basic person model for the card (GAME_DESIGN 4.2-4.4a): traits are a bit mask, skills are levels with experience (see Skills.kt). */
 const val TRAIT_COUNT = 6
-const val SKILL_COUNT = 3
-const val SK_WOOD = 0
-const val SK_STONE = 1
-const val SK_BUILD = 2
-const val SKILL_MAX = 20
 
 /** People as parallel arrays (SoA). Positions are floats in world units; prevX/prevY are for render interpolation. */
 class People {
@@ -60,7 +55,8 @@ class People {
     val facing = ByteArray(PERSON_CAP)           // 0 right, 1 left
     val age = ByteArray(PERSON_CAP)              // years
     val traits = IntArray(PERSON_CAP)            // bit mask over TRAIT_COUNT
-    val skills = ByteArray(PERSON_CAP * SKILL_COUNT) // 0..SKILL_MAX per job, see SK_*
+    val skills = ShortArray(PERSON_CAP * SKILL_CAP)  // level 1..maxLevel per skill (people.json), see SK_*
+    val skillXp = IntArray(PERSON_CAP * SKILL_CAP)   // total xp per skill; the level follows from it (SkillCurve)
     val freeJob = BooleanArray(PERSON_CAP)       // gathering with no task waiting: any task takes priority
     val dummy = BooleanArray(PERSON_CAP)         // stress walkers: local steering, no pathfinding
 
@@ -85,7 +81,8 @@ class People {
     val vx = FloatArray(PERSON_CAP)
     val vy = FloatArray(PERSON_CAP)
 
-    fun skill(p: Int, k: Int) = skills[p * SKILL_COUNT + k].toInt()
+    fun skill(p: Int, k: Int) = skills[p * SKILL_CAP + k].toInt()
+    fun skillXp(p: Int, k: Int) = skillXp[p * SKILL_CAP + k]
     fun hasTrait(p: Int, t: Int) = (traits[p] shr t) and 1 == 1
 
     fun tileX(i: Int) = (x[i] / TILE).toInt()

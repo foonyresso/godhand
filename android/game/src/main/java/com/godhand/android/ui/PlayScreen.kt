@@ -92,6 +92,12 @@ class PlayScreen(
             else -> "Етап 1 завершено"
         })
         s.events.clear()
+        // a skill went up a level: a short toast (the last one wins when several come in a frame)
+        if (s.levelUps.isNotEmpty()) {
+            val e = s.levelUps[s.levelUps.size - 1]
+            hud.showToast("${s.nameOf(e shr 16)}: ${s.pcfg.skills.list[(e shr 8) and 0xFF].name}, рівень ${e and 0xFF}")
+            s.levelUps.clear()
+        }
     }
 
     private fun drainDirty() {
