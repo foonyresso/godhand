@@ -59,6 +59,10 @@ class WorldView(private val sim: GameSim, private val atlas: WorldAtlas) : MapRe
         }
     }
 
+    /** Interpolated position of a person from the last prepare(). */
+    fun personX(p: Int) = ix[p]
+    fun personY(p: Int) = iy[p]
+
     /** Far zoom: people as dots, buildings as filled squares. */
     fun drawDots(c: Canvas, cam: Camera) {
         val pp = sim.people

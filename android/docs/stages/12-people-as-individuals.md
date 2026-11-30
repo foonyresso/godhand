@@ -9,6 +9,8 @@ Settlers become distinct people. Tapping one opens a card with age, mood, skills
 Stage 4 Book of births and families, Stage 11 scale.
 
 ## Scope
+**Already in (pulled forward from the Stage 1 UI fix):** the person card opens on a tap on a person (name, sex, age, task, why, state, carried goods, two traits, three skills 0-20), and the activity list is gone. Traits and skills are shown but do not change work yet. `ui/PersonCard.kt`, `game/PersonInfo.kt`.
+
 **In:**
 - **Person card** by tap at a zoom threshold: name, sex, age, what they do now and why, mood, needs.
 - **Skills** 0-20 for a few jobs (woodcutting, mining, building, foraging, hunting), growing with practice. Faster workers are visibly more efficient.

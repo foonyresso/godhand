@@ -34,6 +34,8 @@ class PlayScreen(
     private val stats = FrameStats()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val hud = Hud()
+    private val stockWin = StockWindow()
+    private val card = PersonCard()
     private val clock = SimClock()
     private var gcStart = gcCount()
     private var gcStamp = System.nanoTime()
@@ -68,6 +70,8 @@ class PlayScreen(
         this.w = w; this.h = h
         cam.setView(w, h)
         hud.layout(w, h)
+        stockWin.layout(w, h)
+        card.layout(w, h)
         randomBtn.set(16f, h - 96f, 456f, h - 16f)
         confirmBtn.set(w - 456f, h - 96f, w - 16f, h - 16f)
         if (!sized) { cam.centerOn(cam.worldW / 2f, cam.worldH / 2f, cam.minZoom); sized = true }
@@ -98,10 +102,19 @@ class PlayScreen(
 
     // ======================= input =======================
 
+    private var windowTouch = false // the touch started in the stock window or the person card
+
     override fun onTouch(e: MotionEvent) {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) windowTouch = stockWin.open || card.hit(e.x, e.y)
+        if (windowTouch) {
+            if (stockWin.open) stockWin.onTouch(e) else card.onTouch(e)
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) windowTouch = false
+            return
+        }
         if (e.actionMasked == MotionEvent.ACTION_UP) {
             if (hud.hitMenu(e.x, e.y)) { goMenu(); return }
             if (sim != null) {
+                if (hud.hitStock(e.x, e.y)) { stockWin.open = true; return }
                 val sp = hud.hitSpeed(e.x, e.y)
                 if (sp >= 0) { clock.speed = sp; return }
                 if (hud.hitMeteor(e.x, e.y)) { hud.meteorArmed = !hud.meteorArmed; return }
@@ -120,7 +133,11 @@ class PlayScreen(
     private fun onTap(sx: Float, sy: Float) {
         val s = sim
         if (s != null) {
-            if (!hud.meteorArmed) return
+            if (!hud.meteorArmed) {
+                val p = card.pick(s, cam, sx, sy)
+                if (p >= 0) card.select(p) else card.close()
+                return
+            }
             val tx = (cam.toWorldX(sx) / TILE).toInt()
             val ty = (cam.toWorldY(sy) / TILE).toInt()
             if (!map.inside(tx, ty)) return
@@ -190,6 +207,7 @@ class PlayScreen(
             if (renderer.overviewMode) wv.drawDots(c, cam)
             renderer.drawObjects(c, cam, wv)
             drawSmoke(c)
+            drawSelection(c, wv)
             drawMeteors(c)
         } else {
             renderer.drawObjects(c, cam)
@@ -208,6 +226,13 @@ class PlayScreen(
         c.drawCircle(cx, cy, 4f * TILE, paint)
         c.drawLine(cx - 24f, cy, cx + 24f, cy, paint)
         c.drawLine(cx, cy - 24f, cx, cy + 24f, paint)
+    }
+
+    private fun drawSelection(c: Canvas, wv: WorldView) {
+        val i = card.selected
+        val s = sim ?: return
+        if (i < 0 || i >= s.realCount) return
+        card.drawMarker(c, paint, s, wv.personX(i), wv.personY(i))
     }
 
     private fun drawMeteors(c: Canvas) {
@@ -255,7 +280,7 @@ class PlayScreen(
         config.warnings.firstOrNull()?.let { paint.color = Color.rgb(255, 200, 80); c.drawText(it, 20f, 170f, paint) }
         hud.draw(c, paint, clock.speed)
         sim?.let { hud.drawTools(c, paint, it.dummyCount) }
-        sim?.let { hud.drawCounters(c, paint, it); hud.drawActivity(c, paint, it, h); hud.drawGoals(c, paint, it, w) }
+        sim?.let { hud.drawCounters(c, paint, it); hud.drawGoals(c, paint, it, w); card.draw(c, paint, it); if (stockWin.open) stockWin.draw(c, paint, it, w, h) }
         if (sim == null) drawChooser(c)
         paint.textAlign = Paint.Align.CENTER
         paint.textSize = 24f

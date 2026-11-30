@@ -15,6 +15,8 @@ Stage 4: a growing family, huts, the wreck as the only stockpile, the `startPlan
 - **Buildings (3-4 kinds first):** hut, storage shed, woodcutter's post, stonecutter's post (campfire and the wreck already exist). `buildings.json` grows `forms` and `levels` fields as empty slots so stars (Stage 14) fit later.
 - **Real storage:** capacity, reservation of stock and of free slots (15.1); the wreck stays as the first storage.
 - **Hauling:** construction sites request materials; people carry them from storage. Gathered goods go to the nearest storage.
+- **Free gathering (done early, in the Stage 1 fix):** with no task, people keep gathering for the stock up to a cap; any task (a site, a missing resource) always wins. Stage 5 keeps this as the lowest job priority.
+- **Stock window (done early):** all resources live in the "Склад" window, never as HUD icons. New resource kinds only need a name and a colour in `PersonInfo`.
 - **Jobs:** a short table of job kinds with weights (gather wood, gather stone, gather food, build, haul); the planner assigns by need. Per-person priorities come with Stage 12.
 - **Site finder v2:** cluster around the settlement centre, keep a margin, check an A* path to the site (the Stage 1 check, generalised).
 
