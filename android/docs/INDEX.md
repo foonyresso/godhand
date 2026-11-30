@@ -56,12 +56,14 @@ Android (`android/`), Kotlin. Rules about shell vs game: root `CLAUDE.md`.
 | Shell (rarely touched, needs APK) | `app/` (MainActivity, Updater, CodeLoader), `api/Api.kt` |
 | Game entry, screens | `game/.../GameEntryImpl.kt`, `Screen.kt`, `ArenaScreen.kt` (old arena), `ui/PlayScreen.kt` (new game) |
 | Simulation (no Android code) | `game/.../game/GameSim.kt` (main loop, people), `People.kt`, `Skills.kt` (skill xp curve), `Pathfinder.kt`, `SimClock.kt`, `SimRng.kt` |
+| Calendar, day/night light | `game/.../game/WorldCalendar.kt`, `DayLight.kt`, `content/CalendarConfig.kt` (`world.json` key `calendar`) |
+| Save and continue | `game/.../game/save/` (`SaveFormat.kt` file container, `RunSnapshot.kt` sections, `SaveStore.kt` disk); menu logic in `GameView.kt` |
 | Map and generation | `game/GameMap.kt`, `WorldGen.kt`, `Noise.kt`, `Landing.kt` (crash site choice), `GroundBake.kt` |
 | Buildings | `game/Buildings.kt`, `content/BuildingsConfig.kt`, `content/buildings.json` |
 | Rendering | `render/` (MapRenderer, WorldView, Camera, WorldAtlas, SlotLru), `Sprites.kt` |
 | UI | `ui/` (Hud, PersonCard, StockWindow, UiStyle, CameraGestures) |
 | Content (JSON, hot-updated) | `android/content/*.json`, loaders in `game/.../content/` |
-| Tests (run in CI) | `game/src/test/` (MapTest, PathTest, SimTest, CameraTest, RenderLogicTest) |
+| Tests (run in CI) | `game/src/test/` (MapTest, PathTest, SimTest, SaveTest, CameraTest, RenderLogicTest) |
 | CI | `.github/workflows/android.yml` |
 
 Godot prototype (repo root: `core/ sim/ view/ ui/ tools/ powers/ content/ world/`): see `ARCHITECTURE.md`

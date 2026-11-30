@@ -4,31 +4,57 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.view.MotionEvent
 import com.godhand.android.Screen
 import com.godhand.android.api.UpdateApi
 import com.godhand.android.api.UpdateState
 import com.godhand.android.content.LoadedConfig
+import com.godhand.android.game.B_DONE
+import com.godhand.android.game.DayLight
 import com.godhand.android.game.GameMap
 import com.godhand.android.game.GameSim
 import com.godhand.android.game.Landing
 import com.godhand.android.game.SimClock
 import com.godhand.android.game.TILE
 import com.godhand.android.game.WorldGen
+import com.godhand.android.game.save.RestoredRun
+import com.godhand.android.game.save.RunSnapshot
+import com.godhand.android.game.save.SaveStore
+import com.godhand.android.game.save.ViewState
 import com.godhand.android.render.Camera
 import com.godhand.android.render.FrameStats
 import com.godhand.android.render.MapRenderer
 import com.godhand.android.render.WorldView
 
 private const val METEOR_RADIUS = 8
+private const val MORNING_HOUR = 6.0
 
-/** Нова гра: вибір місця аварії, потім сама симуляція. */
-class PlayScreen(
-    context: Context, private val updater: UpdateApi, private val config: LoadedConfig, private val goMenu: () -> Unit,
+private const val GLOW_RADIUS = 7f * TILE
+
+/**
+ * Партія: вибір місця аварії, потім сама симуляція. Нова партія ([newGame]) або продовження зі збереження ([resume]).
+ * Збереження: коли закрили застосунок чи вийшли в меню ([saveNow]) і раз на кілька ігрових днів у фоні.
+ */
+class PlayScreen private constructor(
+    context: Context, private val updater: UpdateApi, private val config: LoadedConfig, private val store: SaveStore,
+    private val map: GameMap, restored: RestoredRun?, private val goMenu: () -> Unit,
 ) : Screen {
-    private val seed = System.currentTimeMillis() and 0xffffffL
-    private val map: GameMap = WorldGen.generate(config.world, seed)
+    companion object {
+        fun newGame(context: Context, updater: UpdateApi, config: LoadedConfig, store: SaveStore, goMenu: () -> Unit): PlayScreen {
+            val map = WorldGen.generate(config.world, System.currentTimeMillis() and 0xffffffL)
+            return PlayScreen(context, updater, config, store, map, null, goMenu)
+        }
+
+        fun resume(context: Context, updater: UpdateApi, config: LoadedConfig, store: SaveStore, run: RestoredRun, goMenu: () -> Unit) =
+            PlayScreen(context, updater, config, store, run.sim.map, run, goMenu)
+    }
+
+    private val seed = map.seed
     private val cam = Camera(map.width * TILE.toFloat(), map.height * TILE.toFloat(), strict = true)
     private val renderer = MapRenderer(map, config.art)
     private val stats = FrameStats()
@@ -45,8 +71,9 @@ class PlayScreen(
     private var sized = false
 
     // choosing the crash site
-    private var sim: GameSim? = null
-    private var worldView: WorldView? = null
+    private var sim: GameSim? = restored?.sim
+    private var worldView: WorldView? = restored?.sim?.let { WorldView(it, renderer.atlas) }
+    private var pendingView: ViewState? = restored?.view
     private var markX = -1
     private var markY = -1
     private var markReason: String? = null // null = ok
@@ -64,9 +91,25 @@ class PlayScreen(
 
     private val gestures = CameraGestures(context, cam) { x, y -> onTap(x, y) }
 
+    // saving
+    private var stepCount = 0L        // sim steps made here; a save is needed when it moved since the last one
+    @Volatile private var savedAtStep = 0L
+    private var lastAutosaveDay = restored?.sim?.day ?: 1
+    @Volatile private var asyncBusy = false
+    @Volatile private var saveFailed = false
+    private var skipTarget = -1.0     // debug: run fast to this world time
+
+    // night light: the whole frame is multiplied by the tint, fires glow additively
+    private val glowPaint = Paint().apply {
+        shader = RadialGradient(0f, 0f, 1f, intArrayOf(Color.argb(210, 255, 170, 70), Color.argb(100, 255, 120, 40), Color.argb(0, 255, 90, 20)),
+            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
+    }
+
     private fun gcCount(): Long = try { android.os.Debug.getRuntimeStat("art.gc.gc-count").toLong() } catch (e: Exception) { 0L }
 
     override fun resize(w: Int, h: Int) {
+        if (w <= 0 || h <= 0) return
         this.w = w; this.h = h
         cam.setView(w, h)
         hud.layout(w, h)
@@ -74,7 +117,12 @@ class PlayScreen(
         card.layout(w, h)
         randomBtn.set(16f, h - 96f, 456f, h - 16f)
         confirmBtn.set(w - 456f, h - 96f, w - 16f, h - 16f)
-        if (!sized) { cam.centerOn(cam.worldW / 2f, cam.worldH / 2f, cam.minZoom); sized = true }
+        if (!sized) {
+            val v = pendingView
+            if (v != null) cam.centerOn(v.camX, v.camY, v.zoom) else cam.centerOn(cam.worldW / 2f, cam.worldH / 2f, cam.minZoom)
+            pendingView = null
+            sized = true
+        }
     }
 
     override fun update(dt: Float) {
@@ -83,8 +131,9 @@ class PlayScreen(
         shakeT += dt
         for (k in 0 until 8) if (meteorAge[k] < 20f) meteorAge[k] += dt
         val s = sim ?: return
-        clock.advance(dt) { s.step(it) }
+        if (skipTarget >= 0.0) skipFast(s) else clock.advance(dt) { s.step(it); stepCount++ }
         drainDirty()
+        if (s.day - lastAutosaveDay >= s.world.calendar.autosaveDays) { lastAutosaveDay = s.day; autosaveAsync() }
         hud.tick(dt)
         for (e in s.events) hud.showToast(when (e) {
             GameSim.EV_CAMPFIRE_LIT -> "Вогнище горить"
@@ -98,6 +147,55 @@ class PlayScreen(
             hud.showToast("${s.nameOf(e shr 16)}: ${s.pcfg.skills.list[(e shr 8) and 0xFF].name}, рівень ${e and 0xFF}")
             s.levelUps.clear()
         }
+    }
+
+    /** Debug: run the sim as fast as a frame allows until the world clock reaches the target. */
+    private fun skipFast(s: GameSim) {
+        val t0 = System.nanoTime()
+        do { s.step(clock.step); stepCount++ } while (s.worldSeconds < skipTarget && System.nanoTime() - t0 < 12_000_000L)
+        if (s.worldSeconds >= skipTarget) skipTarget = -1.0
+    }
+
+    private fun setSpeed(sp: Int) {
+        clock.speed = sp
+        clock.maxSteps = if (sp > 5) 80 else 8
+        clock.budgetNanos = if (sp > 5) 14_000_000L else 0L
+    }
+
+    // ======================= saving =======================
+
+    /** There is a run in progress (not just the crash-site chooser). */
+    val hasRun: Boolean get() = sim != null
+
+    /** Where the camera looks, saved with the run. */
+    private fun viewState() = ViewState(cam.x, cam.y, cam.zoom)
+
+    /** Saves now, on this thread (exit, background, menu, before an update). Does nothing when nothing changed. Returns false if writing failed. */
+    fun saveNow(force: Boolean = false): Boolean {
+        val s = sim ?: return true
+        if (!force && stepCount == savedAtStep && !saveFailed) return true
+        return try {
+            val snap = RunSnapshot.take(s, viewState())
+            store.write(snap.seq, snap.encode())
+            savedAtStep = stepCount; saveFailed = false
+            true
+        } catch (e: Exception) {
+            saveFailed = true
+            false
+        }
+    }
+
+    /** Background save: the state is copied here, between two sim steps; packing and writing happen on a worker thread. */
+    private fun autosaveAsync() {
+        val s = sim ?: return
+        if (asyncBusy) return
+        val snap = try { RunSnapshot.take(s, viewState()) } catch (e: Exception) { return }
+        val at = stepCount
+        asyncBusy = true
+        Thread {
+            try { store.write(snap.seq, snap.encode()); if (at > savedAtStep) savedAtStep = at; saveFailed = false } catch (e: Exception) { saveFailed = true }
+            asyncBusy = false
+        }.start()
     }
 
     private fun drainDirty() {
@@ -122,12 +220,17 @@ class PlayScreen(
             if (sim != null) {
                 if (hud.hitStock(e.x, e.y)) { stockWin.open = true; return }
                 val sp = hud.hitSpeed(e.x, e.y)
-                if (sp >= 0) { clock.speed = sp; return }
+                if (sp >= 0) { setSpeed(sp); return }
                 if (hud.hitMeteor(e.x, e.y)) { hud.meteorArmed = !hud.meteorArmed; return }
                 if (hud.hitStress(e.x, e.y)) {
                     sim?.spawnDummies(1000, (cam.x / TILE).toInt(), (cam.y / TILE).toInt()); return
                 }
                 if (hud.hitClearStress(e.x, e.y)) { sim?.clearDummies(); return }
+                when (hud.hitDebug(e.x, e.y)) {
+                    Hud.DBG_X20 -> { setSpeed(20); return }
+                    Hud.DBG_X50 -> { setSpeed(50); return }
+                    Hud.DBG_MORNING -> { sim?.let { skipTarget = it.calendar.nextTimeOfDay(it.worldSeconds, MORNING_HOUR) }; return }
+                }
             } else {
                 if (randomBtn.contains(e.x, e.y)) { randomSpot(); return }
                 if (confirmBtn.contains(e.x, e.y)) { confirm(); return }
@@ -148,6 +251,7 @@ class PlayScreen(
             val ty = (cam.toWorldY(sy) / TILE).toInt()
             if (!map.inside(tx, ty)) return
             s.destroyArea(tx, ty, METEOR_RADIUS)
+            stepCount++
             meteorX[meteorNext] = (tx + 0.5f) * TILE; meteorY[meteorNext] = (ty + 0.5f) * TILE
             meteorAge[meteorNext] = 0f; meteorNext = (meteorNext + 1) % 8
             shakeT = 0f
@@ -178,11 +282,13 @@ class PlayScreen(
         val s = GameSim(map, config.world, config.people, config.buildings)
         s.crashAt(markX - 1, markY - 1)
         sim = s
+        lastAutosaveDay = s.day
         worldView = WorldView(s, renderer.atlas)
         renderer.invalidateAll()
         drainDirty()
         fxT = 0f
         cam.centerOn(markX * TILE.toFloat(), markY * TILE.toFloat(), 2f)
+        saveNow(force = true) // the first save of a new run replaces the old one
     }
 
     private fun reasonText(r: String): String = when (r) {
@@ -215,6 +321,7 @@ class PlayScreen(
             drawSmoke(c)
             drawSelection(c, wv)
             drawMeteors(c)
+            drawLight(c)
         } else {
             renderer.drawObjects(c, cam)
             drawMark(c)
@@ -232,6 +339,27 @@ class PlayScreen(
         c.drawCircle(cx, cy, 4f * TILE, paint)
         c.drawLine(cx - 24f, cy, cx + 24f, cy, paint)
         c.drawLine(cx, cy - 24f, cx, cy + 24f, paint)
+    }
+
+    /** Day and night: one multiply over the frame (nothing by day) and a warm glow around finished campfires at night. */
+    private fun drawLight(c: Canvas) {
+        val s = sim ?: return
+        val tint = DayLight.tint(s.world.calendar, s.calendar.hour(s.worldSeconds))
+        if (tint != -1) c.drawColor(tint, PorterDuff.Mode.MULTIPLY)
+        val glow = DayLight.glow(tint)
+        if (glow <= 0f) return
+        val b = s.buildings
+        val campfire = s.bcfg.index("campfire")
+        for (i in 0 until b.count) {
+            if (!b.alive[i] || b.type[i] != campfire || b.state[i].toInt() != B_DONE) continue
+            val flicker = 0.88f + 0.12f * Math.sin(s.time * 9.0 + i * 1.7).toFloat() * Math.sin(s.time * 5.3).toFloat()
+            glowPaint.alpha = (255 * glow * flicker).toInt().coerceIn(0, 255)
+            c.save()
+            c.translate((b.tx[i] + b.w[i] / 2f) * TILE, (b.ty[i] + b.h[i] / 2f) * TILE)
+            c.scale(GLOW_RADIUS, GLOW_RADIUS)
+            c.drawCircle(0f, 0f, 1f, glowPaint)
+            c.restore()
+        }
     }
 
     private fun drawSelection(c: Canvas, wv: WorldView) {
@@ -285,8 +413,8 @@ class PlayScreen(
                 .format(cam.zoom, stats.p95(), gcPerMin, if (renderer.overviewMode) "огляд" else "тайли", sim?.averageTripSeconds() ?: 0f), 20f, 36f, paint)
         config.warnings.firstOrNull()?.let { paint.color = Color.rgb(255, 200, 80); c.drawText(it, 20f, 170f, paint) }
         hud.draw(c, paint, clock.speed)
-        sim?.let { hud.drawTools(c, paint, it.dummyCount) }
-        sim?.let { hud.drawCounters(c, paint, it); hud.drawGoals(c, paint, it, w); card.draw(c, paint, it); if (stockWin.open) stockWin.draw(c, paint, it, w, h) }
+        sim?.let { hud.drawTools(c, paint, it.dummyCount, clock.speed, skipTarget >= 0.0) }
+        sim?.let { hud.drawCounters(c, paint, it); hud.drawClock(c, paint, it); hud.drawGoals(c, paint, it, w); card.draw(c, paint, it); if (stockWin.open) stockWin.draw(c, paint, it, w, h) }
         if (sim == null) drawChooser(c)
         paint.textAlign = Paint.Align.CENTER
         paint.textSize = 24f

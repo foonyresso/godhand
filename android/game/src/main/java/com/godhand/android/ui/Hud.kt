@@ -8,12 +8,15 @@ import com.godhand.android.game.*
 
 /** Speed buttons, menu and stock buttons, two key counters, goal line. Everything long (all resources, people) lives in windows. */
 class Hud {
+    companion object { const val DBG_X20 = 1; const val DBG_X50 = 2; const val DBG_MORNING = 3 }
+
     private val speedRects = Array(4) { RectF() }
     private val menuRect = RectF()
     private val stockRect = RectF()
     private val meteorRect = RectF()
     private val stressRect = RectF()
     private val clearStressRect = RectF()
+    private val debugRects = Array(3) { RectF() }
     var meteorArmed = false
     private val speeds = intArrayOf(0, 1, 2, 5)
     private val labels = arrayOf("II", "x1", "x2", "x5")
@@ -25,6 +28,7 @@ class Hud {
         meteorRect.set(w - 336f, h - 96f, w - 16f, h - 16f)
         stressRect.set(w - 336f, 96f, w - 176f, 156f)
         clearStressRect.set(w - 168f, 96f, w - 16f, 156f)
+        for (i in 0 until 3) debugRects[i].set(w - 336f + i * 108f, 164f, w - 336f + i * 108f + 104f, 224f)
     }
 
     fun draw(c: Canvas, p: Paint, speed: Int) {
@@ -45,7 +49,16 @@ class Hud {
     fun hitStress(x: Float, y: Float) = stressRect.contains(x, y)
     fun hitClearStress(x: Float, y: Float) = clearStressRect.contains(x, y)
 
-    fun drawTools(c: Canvas, p: Paint, dummies: Int) {
+    /** Debug panel (time): DBG_X20, DBG_X50, DBG_MORNING, or 0 when none was hit. */
+    fun hitDebug(x: Float, y: Float): Int {
+        for (i in 0 until 3) if (debugRects[i].contains(x, y)) return i + 1
+        return 0
+    }
+
+    fun drawTools(c: Canvas, p: Paint, dummies: Int, speed: Int, skipping: Boolean) {
+        UiStyle.button(c, p, debugRects[0], "x20", active = speed == 20, size = 22f)
+        UiStyle.button(c, p, debugRects[1], "x50", active = speed == 50, size = 22f)
+        UiStyle.button(c, p, debugRects[2], "До ранку", active = skipping, size = 22f)
         UiStyle.button(c, p, meteorRect, "Метеорит", active = meteorArmed, size = 32f)
         UiStyle.button(c, p, stressRect, "+1000 ходоків", size = 22f)
         UiStyle.button(c, p, clearStressRect, if (dummies > 0) "Прибрати $dummies" else "Прибрати", size = 22f)
@@ -60,6 +73,16 @@ class Hud {
         c.drawText("Дерево ${sim.stock[KIND_WOOD]}", 30f, 91f, p)
         p.color = Color.rgb(200, 200, 210)
         c.drawText("Камінь ${sim.stock[KIND_STONE]}", 230f, 91f, p)
+    }
+
+    /** The world calendar: "День 12 · 14:05". */
+    fun drawClock(c: Canvas, p: Paint, sim: GameSim) {
+        val text = sim.calendar.label(sim.worldSeconds)
+        UiStyle.panel(c, p, 190f, 202f, 190f + 40f + text.length * 17f, 268f)
+        p.textAlign = Paint.Align.LEFT
+        p.textSize = 30f
+        p.color = Color.rgb(255, 235, 170)
+        c.drawText(text, 210f, 245f, p)
     }
 
     // ---- goals and toasts ----
