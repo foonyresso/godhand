@@ -21,6 +21,11 @@ Godot-версія лежить у корені репозиторію й не �
 і кинути метеорит. Кнопки «+1000 ходоків» і «Прибрати» це стрес-тест. У верхньому рядку видно seed, FPS, p95 кадру,
 GC за хвилину, кеш чанків, купу памʼяті й середній час рейсу.
 
+Люди мають навички (рубання дерев, видобуток каменю, будівництво) як рівні 1–99 з досвідом. Досвід дає лише відповідна дія,
+а картка людини (тап по ній) показує рівень, смужку до наступного і «досвід / потрібно». Рівень трохи прискорює роботу
+(до 20% на 99-му). Усі числа (межа рівнів, крива, досвід за дію, вплив на швидкість) лежать у `content/people.json`, розділ `skills`.
+Опис: `docs/GAME_DESIGN.md`, 4.4a.
+
 Оновлення тепер не ставиться посеред партії: воно завантажується, а встановлюється, коли ви вийдете в меню.
 
 ## Як зібрати APK
@@ -86,7 +91,7 @@ CI кладе в реліз `content-vN` файли `manifest.json` (хеші, `
   Нові: `world.json`, `buildings.json`, `people.json`, `art_world.json`. Кожен файл перевіряється цілком, битий замінюється вбудованим.
 - `World.kt` — симуляція арени (без Android-коду). `Sprites.kt` — атлас арени. `Content.kt` — пакет на пристрої.
 - `GameView.kt` — хост: цикл кадрів і меню. `Screen.kt`, `ArenaScreen.kt` (старий бій), `ui/PlayScreen.kt` (нова гра).
-- `game/` — чиста логіка нової гри без `android.*`: `GameMap`, `WorldGen`, `Landing`, `Pathfinder`, `People`, `Buildings`, `GameSim`, `SimClock`.
+- `game/` — чиста логіка нової гри без `android.*`: `GameMap`, `WorldGen`, `Landing`, `Pathfinder`, `People`, `Skills`, `Buildings`, `GameSim`, `SimClock`.
 - `content/` — розбір і перевірка JSON нової гри. `render/` — `Camera`, `MapRenderer`, `WorldAtlas`, `WorldView`. `ui/` — екран, HUD.
 - `game/src/test/` — юніт-тести (JVM): `gradle :game:testDebugUnitTest`, вони ж у CI.
 - `Updater.kt` — оновлення. `MainActivity.kt` — вхід.

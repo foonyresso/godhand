@@ -261,7 +261,7 @@ class IdleGatherAndCardTest {
             assertTrue(sim.people.age[p] in 18..40)
             assertEquals(2, Integer.bitCount(sim.people.traits[p]))
             assertTrue(sim.people.traits[p] < (1 shl TRAIT_COUNT))
-            for (k in 0 until SKILL_COUNT) assertTrue(sim.people.skill(p, k) in 0..SKILL_MAX)
+            for (k in 0 until sim.pcfg.skills.list.size) assertTrue(sim.people.skill(p, k) in 1..4)
         }
         // the same seed gives the same people
         val again = SimFactory.start(7)

@@ -26,7 +26,7 @@ class PersonCard {
 
     fun layout(w: Int, h: Int) {
         val cw = minOf(w - 32f, 640f)
-        box.set(w - 16f - cw, 176f, w - 16f, minOf(h - 120f, 176f + 600f))
+        box.set(w - 16f - cw, 176f, w - 16f, minOf(h - 120f, 176f + 620f))
         closeBtn.set(box.right - 70f, box.top + 12f, box.right - 12f, box.top + 66f)
     }
 
@@ -88,19 +88,31 @@ class PersonCard {
         row(c, p, x, y, "Риси", PersonInfo.traitList(sim, i)); y += 52f
         p.color = Color.rgb(255, 230, 150)
         p.textSize = 28f
-        c.drawText("Навички", x, y, p); y += 38f
-        for (k in 0 until SKILL_COUNT) {
+        c.drawText("Навички", x, y, p); y += 34f
+        val curve = sim.curve
+        for ((k, def) in sim.pcfg.skills.list.withIndex()) {
+            val level = pp.skill(i, k)
+            val step = curve.step(level)
+            val inLevel = if (step > 0) pp.skillXp(i, k) - curve.at(level) else 0
+            p.textAlign = Paint.Align.LEFT
             p.textSize = 26f
             p.color = Color.WHITE
-            c.drawText(PersonInfo.SKILL_NAMES[k], x, y, p)
-            val bx = x + 280f; val bw = box.right - 24f - bx
+            c.drawText(def.name, x, y, p)
+            p.color = Color.rgb(255, 230, 150)
+            c.drawText("Рівень $level", x + 300f, y, p)
+            p.textAlign = Paint.Align.RIGHT
+            p.textSize = 22f
+            p.color = Color.rgb(170, 175, 190)
+            c.drawText(if (step > 0) "$inLevel / $step" else "максимум", box.right - 24f, y, p)
+            val bx = x; val bw = box.right - 24f - bx
             p.color = Color.argb(160, 60, 66, 80)
-            c.drawRoundRect(bx, y - 22f, bx + bw, y + 4f, 8f, 8f, p)
+            c.drawRoundRect(bx, y + 8f, bx + bw, y + 22f, 7f, 7f, p)
             p.color = Color.rgb(120, 200, 120)
-            c.drawRoundRect(bx, y - 22f, bx + bw * pp.skill(i, k) / SKILL_MAX, y + 4f, 8f, 8f, p)
-            y += 38f
+            val frac = if (step > 0) inLevel.toFloat() / step else 1f
+            c.drawRoundRect(bx, y + 8f, bx + bw * frac.coerceIn(0f, 1f), y + 22f, 7f, 7f, p)
+            y += 56f
         }
-        y += 8f
+        p.textAlign = Paint.Align.LEFT
         p.color = Color.rgb(150, 150, 165)
         p.textSize = 22f
         c.drawText("Їжа, сон, настрій і родовід: з'являться на наступних етапах", x, y, p)

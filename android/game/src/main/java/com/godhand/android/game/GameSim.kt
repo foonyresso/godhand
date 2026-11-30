@@ -26,6 +26,10 @@ class GameSim(
 
     /** Things the UI should announce (toasts). Drained by the UI. */
     val events = ArrayList<Int>()
+    /** Skill level-ups waiting for the UI (toasts), packed as `person shl 16 or (skill shl 8) or newLevel`. Drained by the UI. */
+    val levelUps = ArrayList<Int>()
+    /** Experience curve of skills, built from people.json. */
+    val curve = SkillCurve(pcfg.skills)
     var stage1Done = false; private set
     /** Gather trips (node -> wreck -> deposit): data for the day-length decision in Stage 2. */
     var tripCount = 0; private set
@@ -84,7 +88,7 @@ class GameSim(
         return p
     }
 
-    /** Basic character: adult age, two different traits, small starting skills. Traits and skills do not change work yet (Stage 12). */
+    /** Basic character: adult age, two different traits, small starting skill levels (1-4). Traits do not change work yet (Stage 12); levels change work speed a little (see [workFactor]). */
     private fun rollCharacter(p: Int) {
         val pp = people
         pp.age[p] = (18 + charRng.nextInt(18)).toByte()
@@ -92,8 +96,32 @@ class GameSim(
         var b = charRng.nextInt(TRAIT_COUNT - 1)
         if (b >= a) b++
         pp.traits[p] = (1 shl a) or (1 shl b)
-        for (k in 0 until SKILL_COUNT) pp.skills[p * SKILL_COUNT + k] = charRng.nextInt(7).toByte()
+        for (k in 0 until pcfg.skills.list.size) {
+            val level = 1 + charRng.nextInt(7) / 2
+            pp.skills[p * SKILL_CAP + k] = level.toShort()
+            pp.skillXp[p * SKILL_CAP + k] = curve.at(level)
+        }
     }
+
+    // ======================= skills =======================
+
+    /** Work speed of [p] in skill [k]: 1 at level 1, plus `speedPerLevel` for each level above it. A soft bonus on purpose. */
+    fun workFactor(p: Int, k: Int): Float = 1f + (people.skills[p * SKILL_CAP + k] - 1) * pcfg.skills.speedPerLevel.toFloat()
+
+    /** Give [amount] xp to skill [k] of person [p]. Levels follow the curve; the top level stops growing. A level-up goes to [levelUps]. */
+    fun addXp(p: Int, k: Int, amount: Int) {
+        if (amount <= 0) return
+        val pp = people
+        val i = p * SKILL_CAP + k
+        val old = pp.skills[i].toInt()
+        if (old >= curve.maxLevel) return
+        val xp = minOf(pp.skillXp[i].toLong() + amount, curve.total.toLong()).toInt()
+        pp.skillXp[i] = xp
+        val level = curve.levelOf(xp)
+        if (level > old) { pp.skills[i] = level.toShort(); levelUps.add((p shl 16) or (k shl 8) or level) }
+    }
+
+    private fun skillOfKind(kind: Int): Int = when (kind) { KIND_WOOD -> SK_WOOD; KIND_STONE -> SK_STONE; else -> -1 }
 
     fun nameOf(p: Int): String =
         (if (people.sex[p].toInt() == 0) pcfg.maleNames else pcfg.femaleNames)[people.nameIdx[p].toInt() % (if (people.sex[p].toInt() == 0) pcfg.maleNames.size else pcfg.femaleNames.size)]
@@ -138,7 +166,10 @@ class GameSim(
             S_BUILD -> {
                 val b = pp.siteJob[p]
                 if (!siteAlive(b, p)) { dropSite(p); return }
-                buildings.progress[b] += dt
+                // a higher building level works a little faster; every full second of work gives xp
+                val sec = buildings.progress[b].toInt()
+                buildings.progress[b] += dt * workFactor(p, SK_BUILD)
+                addXp(p, SK_BUILD, (buildings.progress[b].toInt() - sec) * pcfg.skills.list[SK_BUILD].xp)
                 if (buildings.progress[b] >= buildings.work[b]) completeBuilding(b, p)
             }
         }
@@ -350,13 +381,15 @@ class GameSim(
         val t = pp.jobTile[p]
         if (!nodeAlive(p)) { abortJob(p); return }
         val def = world.objects[map.obj[t].toInt() - 1]
-        pp.timer[p] += dt
+        val sk = skillOfKind(kindOfResource(def.resource))
+        pp.timer[p] += if (sk >= 0) dt * workFactor(p, sk) else dt
         while (pp.timer[p] >= def.secondsPerUnit && map.objAmt[t] > 0 && pp.carryAmt[p] < pcfg.carry) {
             pp.timer[p] -= def.secondsPerUnit.toFloat()
             map.objAmt[t] = (map.objAmt[t] - 1).toByte()
             pp.carryKind[p] = kindOfResource(def.resource).toByte()
             pp.carryAmt[p] = (pp.carryAmt[p] + 1).toByte()
             gathered[pp.carryKind[p].toInt()]++
+            if (sk >= 0) addXp(p, sk, pcfg.skills.list[sk].xp) // one gathered unit = one action
         }
         if (map.objAmt[t].toInt() <= 0) {
             map.setObject(t % map.width, t / map.width, 0, 0)
@@ -625,6 +658,7 @@ class GameSim(
         for (p in 0 until people.count) {
             mix(java.lang.Float.floatToIntBits(people.x[p]).toLong()); mix(java.lang.Float.floatToIntBits(people.y[p]).toLong())
             mix(people.state[p].toLong()); mix(people.carryAmt[p].toLong())
+            if (p < realCount) for (k in 0 until pcfg.skills.list.size) mix(people.skillXp[p * SKILL_CAP + k].toLong())
         }
         for (k in 0..2) { mix(stock[k].toLong()); mix(gathered[k].toLong()); mix(spent[k].toLong()) }
         return h

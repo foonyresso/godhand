@@ -221,11 +221,23 @@
 ### 4.4 Екран інфо (клік при сильному наближенні)
 Тап по людині при великому зумі відкриває картку:
 - Ім'я, стать, вік, клас і стадія кар'єри, фракція, настрій, що робить зараз.
-- **6 стат** (HP, мана, фіз. і маг. атака, фіз. і маг. захист) + навички + риси.
+- **6 стат** (HP, мана, фіз. і маг. атака, фіз. і маг. захист) + навички (рівні з досвідом, 4.4a) + риси.
 - Спорядження (зброя, броня), поточна робота.
 - **Родовідне дерево**: батьки, дідусі й бабусі, діти, онуки, подружжя. Вузли клікабельні: перехід до іншої людини, навіть мертвої. Показуємо **глибину 4 покоління**, далі «показати більше».
 - Біографія в коротких фразах: «народилась у році 12», «стала дружиною X», «вбила вовка», «загинув від дракона».
 - Для **героя й правителя** ще окрема «сторінка історії».
+
+### 4.4a Skills and levels (English by project rule; in-game text stays Ukrainian)
+Skills are **levels with experience**, not a 0-20 number. This replaces the earlier "skills 0-20" idea (16.2 now says the same).
+- **Levels:** 1, 2, 3 ... up to a cap. The cap is **99** and lives in one place: `skills.maxLevel` in `content/people.json`. Nothing in code repeats it.
+- **Experience:** a person earns xp **by doing the matching action**, and only that skill grows. Chopping trees trains woodcutting, breaking boulders trains stonework, building trains building. One action is one gathered unit, or one full second of building work. Xp per action is `skills.list[].xp` in `people.json`: wood 5, stone 7, build 2.
+- **Curve:** going from level L to L+1 costs `round(base + factor * L^power)` xp, with `base 30, factor 3, power 1.5` (all in `people.json`). Level 2 needs 33 xp in total, level 10 needs 604, level 50 needs 22 160, level 99 needs 118 496. Measured in the Stage 1 sim (free gathering after the first hut): a survivor earns about 0.3-0.4 xp per second in each gathering skill, so level 5 comes after about 5 game minutes, level 10 after about 25, and level 99 after roughly 90 game hours (about 18 hours of play at x5). The top is a long-run goal; the numbers are tuned in `people.json` without a new build.
+- **Effect on work:** deliberately **soft**. Work speed is `1 + 0.002 * (level - 1)`, so level 99 works about 20% faster than level 1 (`skills.speedPerLevel`; 0 turns the effect off). Levels change gathering time per unit and building speed, not walking speed. Real differences between people (traits, talents, job priorities) arrive in Stage 12.
+- **Start:** every survivor begins with levels 1-4 per skill, rolled from the seed.
+- **New skills use the same mechanism:** add an entry to `skills.list` in `people.json` (id, Ukrainian name, xp per action; up to 16 skills, the first three ids are fixed: `wood`, `stone`, `build`) and call `GameSim.addXp(person, skill, amount)` where the action happens. The person card, the level-up toast, the curve and the speed bonus need no further changes.
+- **UI:** the person card lists each skill with its level, a progress bar and `xp in this level / xp needed`. A level-up shows a short toast with the name, the skill and the new level.
+- **Memory:** per person one `Short` level and one `Int` total xp per skill slot (16 slots), flat in the number of people.
+- **Later:** saves (Stage 2) store the xp per person and skill; children learn from parents and schools speed training up (4.7); skills that need tools, ores or study come with Stages 13 and 14.
 
 ### 4.5 Класи населення
 **Прості люди (професії):** збирач, мисливець, дроворуб, каменяр, шахтар, фермер, пастух, рибалка, будівельник, носій, пекар, коваль, кравець, торговець, цілитель, вчений, жрець.
@@ -731,7 +743,7 @@ These are decisions from the author. They **override** older text in this file w
 | Normal | 4-6 | Few basic techs, small stock. |
 | Easy | 8-10 | Several techs already researched, extra resources. |
 | Custom | 2-10 | Player sets people, techs, stock, threat level. |
-Settlers are **unique individuals**: different skills (0-20), knowledge, traits, backstory. Their mix shapes how the settlement develops. Survivors from the ship can also carry specific "known" techs (a medic knows medicine basics), so the starting crew matters.
+Settlers are **unique individuals**: different skill levels (1-99, see 4.4a), knowledge, traits, backstory. Their mix shapes how the settlement develops. Survivors from the ship can also carry specific "known" techs (a medic knows medicine basics), so the starting crew matters.
 
 ### 16.3 Radial tech tree (draft; design only the first rings now)
 - **Shape:** a radial "skill web". The **center** is minimal level (a very low medieval-like start with almost no knowledge). Going **outward** is more advanced; at the far edge are incredible futuristic and magical technologies. The farther from the center, the more modern (and stronger).

@@ -22,6 +22,7 @@ Stage 1: fixed-step simulation, map, two survivors, campfire, hut. Time is only 
 ## Technical notes
 - Saving must not stall a frame: write from a snapshot taken at the end of a sim step, on a worker thread, to a temporary file and rename it over the old save.
 - A state hash (already used by determinism test A6) is also used to test that "save, load, run 1000 steps" equals "run 1000 steps".
+- The save keeps each person's skill xp (`skillXp` per person and skill slot) and recomputes levels from it with the curve in `people.json`, so a later change of the curve never leaves a level that disagrees with its xp (GAME_DESIGN 4.4a).
 - Loading a save with a **newer** format version than the app understands is refused with a clear message, never half-loaded.
 - Day/night is a draw-time overlay or `ColorMatrixColorFilter`; never rebuild bitmaps (GAME_DESIGN 15.4).
 

@@ -9,11 +9,11 @@ Settlers become distinct people. Tapping one opens a card with age, mood, skills
 Stage 4 Book of births and families, Stage 11 scale.
 
 ## Scope
-**Already in (pulled forward from the Stage 1 UI fix):** the person card opens on a tap on a person (name, sex, age, task, why, state, carried goods, two traits, three skills 0-20), and the activity list is gone. Traits and skills are shown but do not change work yet. `ui/PersonCard.kt`, `game/PersonInfo.kt`.
+**Already in (pulled forward from the Stage 1 UI fix):** the person card opens on a tap on a person (name, sex, age, task, why, state, carried goods, two traits, three skills as levels 1-99 with xp and a progress bar), and the activity list is gone. Skill levels are earned by doing the matching action and give a soft work-speed bonus (GAME_DESIGN 4.4a); traits are shown but do not change work yet. `ui/PersonCard.kt`, `game/PersonInfo.kt`.
 
 **In:**
 - **Person card** by tap at a zoom threshold: name, sex, age, what they do now and why, mood, needs.
-- **Skills** 0-20 for a few jobs (woodcutting, mining, building, foraging, hunting), growing with practice. Faster workers are visibly more efficient.
+- **More skills** on the existing level and xp mechanism (GAME_DESIGN 4.4a): foraging, hunting and others are new entries in `people.json` plus one `addXp` call each. Levels start to matter more here (job choice, talents); until then the speed bonus stays soft.
 - **Traits:** 2-3 per person stored as a bit mask (hardworking, lazy, brave, greedy, kind, devout, sceptic). They shift job choice, reaction to crises and faith (coefficients only).
 - **Family tree** view: parents, grandparents, children, spouse; nodes are clickable; dead people included; 4 generations deep by default.
 - **Job priority table** (RimWorld style) per settlement, with per-person override.
