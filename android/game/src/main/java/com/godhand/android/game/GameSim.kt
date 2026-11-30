@@ -428,7 +428,19 @@ class GameSim(
         return needed(kind) - stock[kind] - inflight
     }
 
-    private fun blacklisted(p: Int, tile: Int) = people.blackTile[p] == tile && time < people.blackUntil[p]
+    private fun blacklisted(p: Int, tile: Int): Boolean {
+        val base = p * BLACK_SLOTS
+        for (k in 0 until BLACK_SLOTS) if (people.blackTile[base + k] == tile && time < people.blackUntil[base + k]) return true
+        return false
+    }
+
+    /** Remember an unreachable node for a while. Several are kept: a cluster of walled-in boulders must not stall the search. */
+    private fun blacklist(p: Int, tile: Int) {
+        val pp = people
+        val k = p * BLACK_SLOTS + pp.blackHead[p]
+        pp.blackTile[k] = tile; pp.blackUntil[k] = time + pcfg.blacklistSeconds.toFloat()
+        pp.blackHead[p] = ((pp.blackHead[p] + 1) % BLACK_SLOTS).toByte()
+    }
 
     /** Nearest free node of [objType] around the person, searching chunk rings outward. */
     fun findNode(p: Int, objType: Int): Int {
@@ -462,7 +474,7 @@ class GameSim(
     private fun assignGather(p: Int, kind: Int, free: Boolean = false): Boolean {
         val pp = people
         val objType = if (kind == KIND_WOOD) world.objectIndex("tree") else world.objectIndex("boulder")
-        repeat(3) {
+        repeat(6) {
             val node = findNode(p, objType)
             if (node < 0) { pp.activity[p] = A_NO_NODES.toByte(); return false }
             pp.jobTile[p] = node
@@ -476,7 +488,7 @@ class GameSim(
                 return true
             }
             release(p)
-            pp.blackTile[p] = node; pp.blackUntil[p] = time + pcfg.blacklistSeconds.toFloat()
+            blacklist(p, node)
             pp.activity[p] = A_NO_PATH.toByte()
         }
         return false
@@ -528,7 +540,7 @@ class GameSim(
     private fun onPathFailed(p: Int) {
         val pp = people
         val t = pp.jobTile[p]
-        if (t >= 0) { pp.blackTile[p] = t; pp.blackUntil[p] = time + pcfg.blacklistSeconds.toFloat() }
+        if (t >= 0) blacklist(p, t)
         release(p)
         pp.state[p] = S_IDLE.toByte(); pp.timer[p] = 0.5f; pp.activity[p] = A_NO_PATH.toByte()
     }

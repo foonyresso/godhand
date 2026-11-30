@@ -1,6 +1,7 @@
 package com.godhand.android.game
 
 const val PERSON_CAP = 6000 // stress mode needs no resizing; only 2 slots are used in play
+const val BLACK_SLOTS = 8   // unreachable nodes remembered per person
 const val PATH_CAP = 160    // tiles per path buffer
 
 // person states
@@ -74,8 +75,9 @@ class People {
     val goalH = IntArray(PERSON_CAP)
     val goalAdj = BooleanArray(PERSON_CAP)
     // a node this person failed to reach is skipped for a while
-    val blackTile = IntArray(PERSON_CAP) { -1 }
-    val blackUntil = FloatArray(PERSON_CAP)
+    val blackTile = IntArray(PERSON_CAP * BLACK_SLOTS) { -1 }  // ring of BLACK_SLOTS tiles per person
+    val blackUntil = FloatArray(PERSON_CAP * BLACK_SLOTS)
+    val blackHead = ByteArray(PERSON_CAP)
     val reservedSince = FloatArray(PERSON_CAP)
     val tripStart = FloatArray(PERSON_CAP)
     val siteJob = IntArray(PERSON_CAP) { -1 } // building index being built, or -1
