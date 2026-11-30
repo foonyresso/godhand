@@ -8,6 +8,9 @@ plugins {
 android {
     namespace = "com.godhand.android.gamecode"
     compileSdk = 34
+    testOptions {
+        unitTests.all { it.testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showStandardStreams = true } }
+    }
 
     defaultConfig {
         applicationId = "com.godhand.gamecode"

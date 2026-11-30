@@ -1,5 +1,5 @@
 {
-  "map": {"width": 256, "height": 256},
+  "map": {"width": 800, "height": 800},
   "ground": [
     {"id": "deep_water",    "walkable": false, "colors": ["#1f4f8a", "#235a9c", "#1c4a82"]},
     {"id": "shallow_water", "walkable": false, "colors": ["#2f6fb0", "#3478ba", "#2c68a8"]},
@@ -16,5 +16,5 @@
     "octaves": 4, "scale": 40, "waterLevel": 0.34, "deepShare": 0.55, "sandShare": 0.04,
     "mountainShare": 0.10, "falloff": 0.9, "forestDensity": 0.18, "boulderDensity": 0.012
   },
-  "landing": {"minBorderDistance": 24, "minTrees": 12, "minBoulders": 4, "radius": 10}
+  "landing": {"minBorderDistance": 24, "minTrees": 12, "minBoulders": 8, "radius": 10}
 }
