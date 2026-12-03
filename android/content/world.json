@@ -10,13 +10,15 @@
   ],
   "objects": [
     {"id": "tree",    "blocks": true, "resource": "wood",  "amount": 3, "secondsPerUnit": 2.5},
-    {"id": "boulder", "blocks": true, "resource": "stone", "amount": 6, "secondsPerUnit": 3.5}
+    {"id": "boulder", "blocks": true, "resource": "stone", "amount": 6, "secondsPerUnit": 3.5},
+    {"id": "bush",      "blocks": true, "resource": "food",  "amount": 3, "secondsPerUnit": 2.0, "depleted": "bush_bare", "regrowDays": [5, 7]},
+    {"id": "bush_bare", "blocks": true, "resource": "",      "amount": 1, "secondsPerUnit": 1.0}
   ],
   "gen": {
     "octaves": 4, "scale": 40, "waterLevel": 0.34, "deepShare": 0.55, "sandShare": 0.04,
-    "mountainShare": 0.10, "falloff": 0.9, "forestDensity": 0.18, "boulderDensity": 0.012
+    "mountainShare": 0.10, "falloff": 0.9, "forestDensity": 0.18, "boulderDensity": 0.012, "bushDensity": 0.012
   },
-  "landing": {"minBorderDistance": 24, "minTrees": 12, "minBoulders": 8, "radius": 10},
+  "landing": {"minBorderDistance": 24, "minTrees": 12, "minBoulders": 8, "minBushes": 3, "radius": 10},
   "calendar": {
     "dayLength": 60, "daysPerYear": 28, "startHour": 8, "autosaveDays": 3,
     "light": [

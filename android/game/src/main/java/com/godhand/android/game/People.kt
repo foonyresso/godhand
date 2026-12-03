@@ -13,6 +13,11 @@ const val S_DEPOSIT = 4
 const val S_WALK_TO_SITE = 5
 const val S_BUILD = 6
 const val S_WANDER = 7
+const val S_WALK_TO_EAT = 8   // walking to the stock (the wreck) to eat a ration
+const val S_EAT = 9
+const val S_WALK_TO_BED = 10  // walking to the hut (or the campfire) to sleep
+const val S_SLEEP = 11
+const val S_DEAD = 12
 
 // what the activity line says (UI maps codes to Ukrainian text)
 const val A_IDLE = 0
@@ -26,11 +31,20 @@ const val A_TO_SITE = 7
 const val A_BUILD = 8
 const val A_NO_NODES = 9
 const val A_NO_PATH = 10
+const val A_TO_EAT = 11
+const val A_EAT = 12
+const val A_TO_BED = 13
+const val A_SLEEP = 14
+const val A_NO_FOOD = 15
+const val A_DEAD = 16
+const val A_TO_BUSH = 17
+const val A_PICK = 18
 
 const val KIND_NONE = 0
 const val KIND_WOOD = 1
 const val KIND_STONE = 2
-const val KIND_COUNT = 3 // KIND_NONE + resources; the stock window lists 1 until KIND_COUNT
+const val KIND_FOOD = 3
+const val KIND_COUNT = 4 // KIND_NONE + resources; the stock window lists 1 until KIND_COUNT
 
 /** Basic person model for the card (GAME_DESIGN 4.2-4.4a): traits are a bit mask, skills are levels with experience (see Skills.kt). */
 const val TRAIT_COUNT = 6
@@ -57,6 +71,10 @@ class People {
     val traits = IntArray(PERSON_CAP)            // bit mask over TRAIT_COUNT
     val skills = ShortArray(PERSON_CAP * SKILL_CAP)  // level 1..maxLevel per skill (people.json), see SK_*
     val skillXp = IntArray(PERSON_CAP * SKILL_CAP)   // total xp per skill; the level follows from it (SkillCurve)
+    /** Needs (Stage 3): food in days (full = 1..foodMax), tiredness 0..1, seconds spent at zero food. */
+    val food = FloatArray(PERSON_CAP) { 1f }
+    val tired = FloatArray(PERSON_CAP)
+    val starving = FloatArray(PERSON_CAP)
     val freeJob = BooleanArray(PERSON_CAP)       // gathering with no task waiting: any task takes priority
     val dummy = BooleanArray(PERSON_CAP)         // stress walkers: local steering, no pathfinding
 

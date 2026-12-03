@@ -11,6 +11,9 @@ import com.godhand.android.game.GameSim
 import com.godhand.android.game.KIND_STONE
 import com.godhand.android.game.KIND_WOOD
 import com.godhand.android.game.PERSON_CAP
+import com.godhand.android.game.KIND_FOOD
+import com.godhand.android.game.S_DEAD
+import com.godhand.android.game.S_SLEEP
 import com.godhand.android.game.S_BUILD
 import com.godhand.android.game.S_DEPOSIT
 import com.godhand.android.game.S_IDLE
@@ -121,15 +124,28 @@ class WorldView(private val sim: GameSim, private val atlas: WorldAtlas, private
         val x = ix[p]; val y = iy[p] - bob
         highlight.drawBehind(c, Highlight.KIND_PERSON, p, x, y - 7f, 20f, 22f)
         dst.set(x - 8f, y - 15f, x + 8f, y + 1f)
+        val lying = st == S_SLEEP || st == S_DEAD
+        paint.alpha = if (st == S_DEAD) 120 else 255
+        if (lying) { c.save(); c.rotate(if (pp.facing[p].toInt() == 0) 90f else -90f, x, y) }
         c.drawBitmap(
             atlas.bitmap,
             atlas.person(pp.sex[p].toInt(), pp.skin[p].toInt(), pp.hair[p].toInt(), pp.facing[p].toInt(), frame),
             dst, paint,
         )
+        if (lying) c.restore()
+        paint.alpha = 255
+        if (st == S_SLEEP) {
+            fill.style = Paint.Style.FILL
+            fill.color = Color.rgb(230, 235, 255)
+            fill.textSize = 7f
+            val zz = ((sim.time * 1.5f + p).toInt() and 1) * 3f
+            c.drawText("z", x + 6f, y - 14f - zz, fill)
+        }
+        if (st == S_DEAD) return
         val kind = pp.carryKind[p].toInt()
         if (kind != 0 && pp.carryAmt[p] > 0) {
             fill.style = Paint.Style.FILL
-            fill.color = if (kind == KIND_WOOD) Color.rgb(150, 100, 50) else Color.rgb(170, 170, 178)
+            fill.color = if (kind == KIND_WOOD) Color.rgb(150, 100, 50) else if (kind == KIND_FOOD) Color.rgb(216, 51, 74) else Color.rgb(170, 170, 178)
             c.drawRect(x - 3f, y - 21f, x + 3f, y - 16f, fill)
         }
     }

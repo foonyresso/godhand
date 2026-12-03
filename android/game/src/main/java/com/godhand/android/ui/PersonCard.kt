@@ -76,7 +76,10 @@ class PersonCard {
         row(c, p, x, y, "Стан", PersonInfo.stateText(pp.state[i].toInt())); y += 40f
         val carry = if (pp.carryAmt[i] > 0) "${PersonInfo.resourceName(pp.carryKind[i].toInt())} x${pp.carryAmt[i]}" else "нічого"
         row(c, p, x, y, "Несе", carry); y += 40f
-        row(c, p, x, y, "Риси", PersonInfo.traitList(sim, i)); y += 52f
+        row(c, p, x, y, "Риси", PersonInfo.traitList(sim, i)); y += 46f
+        val nd = sim.pcfg.needs
+        bar(c, p, x, y, "Ситість", (pp.food[i] / nd.foodMax.toFloat()).coerceIn(0f, 1f), Color.rgb(220, 90, 90), box.right - 24f); y += 36f
+        bar(c, p, x, y, "Сили", (1f - pp.tired[i]).coerceIn(0f, 1f), Color.rgb(110, 160, 230), box.right - 24f); y += 52f
         p.color = Color.rgb(255, 230, 150)
         p.textSize = 28f
         c.drawText("Навички", x, y, p); y += 34f
@@ -106,7 +109,19 @@ class PersonCard {
         p.textAlign = Paint.Align.LEFT
         p.color = Color.rgb(150, 150, 165)
         p.textSize = 22f
-        c.drawText("Їжа, сон, настрій і родовід: з'являться на наступних етапах", x, y, p)
+        c.drawText("Настрій і родовід: з'являться на наступних етапах", x, y, p)
+    }
+
+    private fun bar(c: Canvas, p: Paint, x: Float, y: Float, label: String, frac: Float, color: Int, right: Float) {
+        p.textAlign = Paint.Align.LEFT
+        p.textSize = 26f
+        p.color = Color.rgb(150, 160, 180)
+        c.drawText(label, x, y, p)
+        val bx = x + 170f
+        p.color = Color.argb(160, 60, 66, 80)
+        c.drawRoundRect(bx, y - 18f, right, y + 2f, 8f, 8f, p)
+        p.color = color
+        c.drawRoundRect(bx, y - 18f, bx + (right - bx) * frac, y + 2f, 8f, 8f, p)
     }
 
     private fun row(c: Canvas, p: Paint, x: Float, y: Float, label: String, value: String) {

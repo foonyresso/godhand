@@ -27,7 +27,7 @@ How the other documents fit:
 | **A. The first days** | | | | | |
 | 1 | [Crash site](01-crash-site.md) | A real map; two survivors crash-land and build a campfire and the first hut on their own | none | **built, phone checks pending** | 1, 3 and 4 and 5 (thin slices) |
 | 2 | [Clock and memory](02-clock-and-memory.md) | Days and nights; the run is saved and can be continued; updates stop killing runs | 1 | **built, phone checks pending** | 3 (save), 3a (day/night), 19 (save) |
-| 3 | [Hunger and sleep](03-hunger-and-sleep.md) | Stakes: berries, rations, sleep, death, game over | 2 | rough | 3, 4a (first steps) |
+| 3 | [Hunger and sleep](03-hunger-and-sleep.md) | Stakes: berries, rations, sleep, death, game over | 2 | **built, phone checks pending** | 3, 4a (first steps) |
 | **B. A living settlement** | | | | | |
 | 4 | [Family and homes](04-family-and-homes.md) | Children, ageing, housing limits; the Book of births | 3 | rough | 7 |
 | 5 | [Planner and storage](05-planner-and-storage.md) | The settlement picks what to build; real storage and hauling; "why" panel | 4 | rough | 4, 5 |

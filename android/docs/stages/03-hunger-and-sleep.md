@@ -1,6 +1,6 @@
 # Stage 3. Hunger and sleep
 
-Status: rough · Depends on: stage 1, stage 2 · Sources: GAME_DESIGN 3.5 (step 1), 4.2, 15.1, 15.3, 16.1; RM 3, RM 4a (first steps); feature brief `feature-briefs/rm03-two-people.md`
+Status: built (phone checks pending). Simplifications: needs update every step for the 2 survivors (no 16-bucket layout yet); sleepers lie next to the hut or campfire (slots not limited); bushes grow back after 5-7 days; runs saved before Stage 3 have no hunger; the 20-seed CI balance report is not written yet · Depends on: stage 1, stage 2 · Sources: GAME_DESIGN 3.5 (step 1), 4.2, 15.1, 15.3, 16.1; RM 3, RM 4a (first steps); feature brief `feature-briefs/rm03-two-people.md`
 
 ## Goal
 The survivors can now fail. They get hungry and tired, so the first days have stakes: find berries, eat, sleep near the fire, and do not starve. If both die, the run ends with a short summary. The first minutes stay quiet; the tension is small and readable.

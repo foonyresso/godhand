@@ -9,6 +9,13 @@
   "blacklistSeconds": 20,
   "stockTargets": {"wood": 20, "stone": 10},
   "wreckCap": 200,
+  "needs": {
+    "startRations": 20, "foodTarget": 24, "foodUrgent": 8,
+    "foodPerDay": 1.0, "foodMax": 1.5, "eatBelow": 0.5, "ration": 1.0, "eatSeconds": 1.5,
+    "weakSpeed": 0.5, "starveDays": 6,
+    "tirePerDay": 1.2, "restPerDay": 3.0, "sleepAbove": 0.25, "exhausted": 0.9, "wakeBelow": 0.3,
+    "nightStart": 21, "nightEnd": 6, "goalDays": 10
+  },
   "skills": {
     "maxLevel": 99,
     "curve": {"base": 30, "factor": 3, "power": 1.5},

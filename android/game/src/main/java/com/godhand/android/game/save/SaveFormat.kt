@@ -26,6 +26,7 @@ const val SEC_MAP = 2       // tile layers
 const val SEC_PEOPLE = 3
 const val SEC_BUILDINGS = 4
 const val SEC_VIEW = 5      // camera
+const val SEC_NEEDS = 6     // Stage 3: food, tiredness, game over, bushes that grow back
 
 enum class SaveError { CORRUPT, TOO_NEW, INCOMPATIBLE }
 

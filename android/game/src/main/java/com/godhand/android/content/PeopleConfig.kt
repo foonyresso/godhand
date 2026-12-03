@@ -23,12 +23,25 @@ class SkillsConfig(
     }
 }
 
+/**
+ * Needs (Stage 3): food and tiredness. Rates are per game day; the sim converts them with the calendar's day length.
+ * Food is a bar in "days of food": it drains by [foodPerDay] a day, a ration adds [ration] up to [foodMax].
+ */
+class NeedsConfig(
+    val startRations: Int, val foodTarget: Int, val foodUrgent: Int,
+    val foodPerDay: Double, val foodMax: Double, val eatBelow: Double, val ration: Double, val eatSeconds: Double,
+    val weakSpeed: Double, val starveDays: Double,
+    val tirePerDay: Double, val restPerDay: Double, val sleepAbove: Double, val exhausted: Double, val wakeBelow: Double,
+    val nightStart: Double, val nightEnd: Double, val goalDays: Int,
+)
+
 /** people.json: speed, carry, work and planner constants, skills, name lists. */
 class PeopleConfig(
     val speedTiles: Double, val carry: Int, val plannerInterval: Double, val pause: Double,
     val wanderRadius: Int, val wanderPauseMin: Double, val wanderPauseMax: Double,
     val searchRadius: Int, val reservationTimeout: Double, val blacklistSeconds: Double,
     val stockWood: Int, val stockStone: Int, val wreckCap: Int,
+    val needs: NeedsConfig,
     val skills: SkillsConfig,
     val maleNames: List<String>, val femaleNames: List<String>,
 ) {
@@ -41,6 +54,15 @@ class PeopleConfig(
             val wander = v.obj(root, "wander")
             val stock = v.obj(root, "stockTargets")
             val names = v.obj(root, "names")
+            val nd = v.obj(root, "needs")
+            val needs = NeedsConfig(
+                v.int(nd, "startRations"), v.int(nd, "foodTarget"), v.int(nd, "foodUrgent"),
+                v.num(nd, "foodPerDay"), v.num(nd, "foodMax"), v.num(nd, "eatBelow"), v.num(nd, "ration"), v.num(nd, "eatSeconds"),
+                v.num(nd, "weakSpeed"), v.num(nd, "starveDays"),
+                v.num(nd, "tirePerDay"), v.num(nd, "restPerDay"), v.num(nd, "sleepAbove"), v.num(nd, "exhausted"), v.num(nd, "wakeBelow"),
+                v.num(nd, "nightStart"), v.num(nd, "nightEnd"), v.int(nd, "goalDays"),
+            )
+            checkNeeds(v, needs)
             val sk = v.obj(root, "skills")
             val curve = v.obj(sk, "curve")
             val sl = v.arr(sk, "list")
@@ -59,7 +81,7 @@ class PeopleConfig(
                 v.int(wander, "radius"), v.num(wander, "pauseMin"), v.num(wander, "pauseMax"),
                 v.int(root, "searchRadius"), v.num(root, "reservationTimeout"), v.num(root, "blacklistSeconds"),
                 v.int(stock, "wood"), v.int(stock, "stone"), v.int(root, "wreckCap"),
-                skills,
+                needs, skills,
                 list("male"), list("female"),
             )
             if (c.speedTiles <= 0.0 || c.speedTiles > 20.0) v.fail("bad speed")
@@ -70,6 +92,16 @@ class PeopleConfig(
             if (c.wreckCap < 1) v.fail("bad wreckCap")
             checkSkills(v, skills)
             return c
+        }
+
+        private fun checkNeeds(v: Jv, n: NeedsConfig) {
+            if (n.startRations > 1000 || n.foodTarget > 1000 || n.foodUrgent > n.foodTarget) v.fail("bad needs rations")
+            if (n.foodPerDay > 20.0 || n.foodMax < 0.5 || n.foodMax > 10.0 || n.eatBelow >= n.foodMax) v.fail("bad needs food")
+            if (n.ration <= 0.0 || n.ration > n.foodMax || n.eatSeconds > 60.0) v.fail("bad needs ration")
+            if (n.weakSpeed < 0.05 || n.weakSpeed > 1.0 || n.starveDays < 0.1 || n.starveDays > 365.0) v.fail("bad needs weakness")
+            if (n.tirePerDay > 20.0 || n.restPerDay < 0.1 || n.restPerDay > 50.0) v.fail("bad needs sleep")
+            if (n.sleepAbove >= 1.0 || n.exhausted > 1.0 || n.wakeBelow >= 1.0) v.fail("bad needs thresholds")
+            if (n.nightStart >= 24.0 || n.nightEnd >= 24.0 || n.goalDays < 1) v.fail("bad needs hours")
         }
 
         private fun checkSkills(v: Jv, s: SkillsConfig) {
