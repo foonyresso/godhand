@@ -43,16 +43,16 @@ private const val GLOW_RADIUS = 7f * TILE
  */
 class PlayScreen private constructor(
     context: Context, private val updater: UpdateApi, private val config: LoadedConfig, private val store: SaveStore,
-    private val map: GameMap, restored: RestoredRun?, private val goMenu: () -> Unit,
+    private val map: GameMap, restored: RestoredRun?, private val goMenu: () -> Unit, private val startNew: () -> Unit = goMenu,
 ) : Screen {
     companion object {
-        fun newGame(context: Context, updater: UpdateApi, config: LoadedConfig, store: SaveStore, goMenu: () -> Unit): PlayScreen {
+        fun newGame(context: Context, updater: UpdateApi, config: LoadedConfig, store: SaveStore, goMenu: () -> Unit, startNew: () -> Unit = goMenu): PlayScreen {
             val map = WorldGen.generate(config.world, System.currentTimeMillis() and 0xffffffL)
-            return PlayScreen(context, updater, config, store, map, null, goMenu)
+            return PlayScreen(context, updater, config, store, map, null, goMenu, startNew)
         }
 
-        fun resume(context: Context, updater: UpdateApi, config: LoadedConfig, store: SaveStore, run: RestoredRun, goMenu: () -> Unit) =
-            PlayScreen(context, updater, config, store, run.sim.map, run, goMenu)
+        fun resume(context: Context, updater: UpdateApi, config: LoadedConfig, store: SaveStore, run: RestoredRun, goMenu: () -> Unit, startNew: () -> Unit = goMenu) =
+            PlayScreen(context, updater, config, store, run.sim.map, run, goMenu, startNew)
     }
 
     private val seed = map.seed
@@ -99,6 +99,9 @@ class PlayScreen private constructor(
     private var lastAutosaveDay = restored?.sim?.day ?: 1
     @Volatile private var asyncBusy = false
     @Volatile private var saveFailed = false
+    private var overSaved = false
+    private val newGameBtn = RectF()
+    private val menuBtn = RectF()
     private var skipTarget = -1.0     // debug: run fast to this world time
 
     // night light: the whole frame is multiplied by the tint, fires glow additively
@@ -117,6 +120,8 @@ class PlayScreen private constructor(
         hud.layout(w, h)
         stockWin.layout(w, h)
         card.layout(w, h)
+        newGameBtn.set(w / 2f - 330f, h / 2f + 60f, w / 2f - 10f, h / 2f + 140f)
+        menuBtn.set(w / 2f + 10f, h / 2f + 60f, w / 2f + 330f, h / 2f + 140f)
         randomBtn.set(16f, h - 96f, 456f, h - 16f)
         confirmBtn.set(w - 456f, h - 96f, w - 16f, h - 16f)
         if (!sized) {
@@ -135,16 +140,23 @@ class PlayScreen private constructor(
         shakeT += dt
         for (k in 0 until 8) if (meteorAge[k] < 20f) meteorAge[k] += dt
         val s = sim ?: return
-        if (skipTarget >= 0.0) skipFast(s) else clock.advance(dt) { s.step(it); stepCount++ }
+        if (s.gameOver) skipTarget = -1.0
+        else if (skipTarget >= 0.0) skipFast(s) else clock.advance(dt) { s.step(it); stepCount++ }
         drainDirty()
         if (s.day - lastAutosaveDay >= s.world.calendar.autosaveDays) { lastAutosaveDay = s.day; autosaveAsync() }
         hud.tick(dt)
-        for (e in s.events) hud.showToast(when (e) {
+        for (e in s.events) hud.showToast(when (e and 0xFF) {
             GameSim.EV_CAMPFIRE_LIT -> "Вогнище горить"
             GameSim.EV_HUT_READY -> "Перший притулок готовий"
+            GameSim.EV_HUNGRY -> "Запаси їжі закінчились. Шукайте ягоди"
+            GameSim.EV_STARVING -> "${s.nameOf(e shr 8)} помирає з голоду"
+            GameSim.EV_DIED -> "${s.nameOf(e shr 8)} помер"
+            GameSim.EV_GAME_OVER -> "Усі загинули"
+            GameSim.EV_GOAL_SURVIVED -> "Ви вижили ${s.pcfg.needs.goalDays} днів!"
             else -> "Етап 1 завершено"
         })
         s.events.clear()
+        if (s.gameOver && !overSaved) { overSaved = true; saveNow(force = true) }
         // a skill went up a level: a short toast (the last one wins when several come in a frame)
         if (s.levelUps.isNotEmpty()) {
             val e = s.levelUps[s.levelUps.size - 1]
@@ -214,6 +226,13 @@ class PlayScreen private constructor(
 
     override fun onTouch(e: MotionEvent) {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) windowTouch = stockWin.open || card.hit(e.x, e.y)
+        if (sim?.gameOver == true) {
+            if (e.actionMasked == MotionEvent.ACTION_UP) {
+                if (newGameBtn.contains(e.x, e.y)) { store.delete(); startNew() }
+                else if (menuBtn.contains(e.x, e.y)) goMenu()
+            }
+            return
+        }
         if (windowTouch) {
             if (stockWin.open) stockWin.onTouch(e) else card.onTouch(e)
             if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) windowTouch = false
@@ -303,6 +322,7 @@ class PlayScreen private constructor(
         Landing.R_ROUGH -> "Земля нерівна: потрібна суха ділянка"
         Landing.R_TREES -> "Замало дерев поблизу"
         Landing.R_BOULDERS -> "Замало каменів поблизу"
+        Landing.R_BUSHES -> "Немає ягідних кущів поблизу: буде голод"
         Landing.R_ENCLOSED -> "Місце затиснуте, нікуди йти"
         else -> r
     }
@@ -417,12 +437,30 @@ class PlayScreen private constructor(
         config.warnings.firstOrNull()?.let { paint.color = Color.rgb(255, 200, 80); c.drawText(it, 20f, 170f, paint) }
         hud.draw(c, paint, clock.speed)
         sim?.let { hud.drawTools(c, paint, it.dummyCount, clock.speed, skipTarget >= 0.0) }
-        sim?.let { hud.drawCounters(c, paint, it); hud.drawClock(c, paint, it); hud.drawGoals(c, paint, it, w); card.draw(c, paint, it); if (stockWin.open) stockWin.draw(c, paint, it, w, h) }
+        sim?.let { hud.drawCounters(c, paint, it); hud.drawClock(c, paint, it); hud.drawPeople(c, paint, it); hud.drawGoals(c, paint, it, w); if (it.gameOver) drawGameOver(c, it); card.draw(c, paint, it); if (stockWin.open) stockWin.draw(c, paint, it, w, h) }
         if (sim == null) drawChooser(c)
         paint.textAlign = Paint.Align.CENTER
         paint.textSize = 24f
         paint.color = Color.WHITE
         updater.statusText()?.let { c.drawText(it, w / 2f, 120f, paint) }
+    }
+
+    private fun drawGameOver(c: Canvas, s: GameSim) {
+        paint.style = Paint.Style.FILL
+        paint.color = Color.argb(170, 0, 0, 0)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        UiStyle.panel(c, paint, w / 2f - 380f, h / 2f - 200f, w / 2f + 380f, h / 2f + 170f)
+        paint.textAlign = Paint.Align.CENTER
+        paint.color = Color.rgb(255, 120, 110)
+        paint.textSize = 52f
+        c.drawText("Гра закінчилась", w / 2f, h / 2f - 130f, paint)
+        paint.color = Color.WHITE
+        paint.textSize = 32f
+        c.drawText("Ви протрималися днів: ${s.overDay}", w / 2f, h / 2f - 60f, paint)
+        c.drawText("Збудовано споруд: ${s.builtCount()}", w / 2f, h / 2f - 10f, paint)
+        c.drawText("З'їдено порцій їжі: ${s.eaten}", w / 2f, h / 2f + 40f, paint)
+        UiStyle.button(c, paint, newGameBtn, "Нова гра", size = 32f)
+        UiStyle.button(c, paint, menuBtn, "Меню", size = 32f)
     }
 
     private fun drawChooser(c: Canvas) {

@@ -21,6 +21,9 @@ class MapRenderer(private val map: GameMap, art: ArtConfig) {
     private val boulderFrames = atlas.frames("boulder")
     private val aSrcTree = Array(treeFrames) { atlas.rect("tree", it) }
     private val aSrcBoulder = Array(boulderFrames) { atlas.rect("boulder", it) }
+    private val bushFrames = atlas.frames("bush")
+    private val aSrcBush = Array(bushFrames) { atlas.rect("bush", it) }
+    private val aSrcBare = Array(atlas.frames("bush_bare")) { atlas.rect("bush_bare", it) }
     companion object { const val MAX_CHUNKS = 24; const val BAKES_PER_FRAME = 2 }
 
     private val bake = GroundBake(map, art)
@@ -87,7 +90,9 @@ class MapRenderer(private val map: GameMap, art: ArtConfig) {
                 } else {
                     highlight?.drawBehind(c, Highlight.KIND_TILE, base + tx, left + 8f, bottom - 7f, 20f, 16f)
                     dst.set(left, bottom - 16f, left + 16f, bottom)
-                    c.drawBitmap(atlas.bitmap, aSrcBoulder[v % boulderFrames], dst, pixelPaint)
+                    // object bytes follow world.json: 1 tree, 2 boulder, 3 bush, 4 bare bush
+                    val src = when (o) { 3 -> aSrcBush[v % bushFrames]; 4 -> aSrcBare[0]; else -> aSrcBoulder[v % boulderFrames] }
+                    c.drawBitmap(atlas.bitmap, src, dst, pixelPaint)
                 }
             }
             hook?.drawRow(c, ty)

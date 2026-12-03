@@ -15,13 +15,14 @@ object Landing {
     const val R_ROUGH = "rough"
     const val R_TREES = "few_trees"
     const val R_BOULDERS = "few_boulders"
+    const val R_BUSHES = "few_bushes"
     const val R_ENCLOSED = "enclosed"
 
     /**
      * null = ok, else a reason code. Objects inside the cleared radius do not count (they will be removed),
      * the others count only if a flood fill over walkable tiles reaches a tile next to them.
      */
-    fun check(map: GameMap, x: Int, y: Int, rules: LandingRules, minTrees: Int = rules.minTrees, minBoulders: Int = rules.minBoulders): String? {
+    fun check(map: GameMap, x: Int, y: Int, rules: LandingRules, minTrees: Int = rules.minTrees, minBoulders: Int = rules.minBoulders, minBushes: Int = rules.minBushes): String? {
         if (!map.inside(x, y)) return R_BORDER
         val cfg = map.cfg
         val g = cfg.ground[map.ground[map.idx(x, y)].toInt()].id
@@ -54,6 +55,8 @@ object Landing {
         var trees = 0; var boulders = 0
         val treeId = cfg.objectIndex("tree")
         val boulderId = cfg.objectIndex("boulder")
+        val bushId = cfg.objectIndex("bush")
+        var bushes = 0
         while (qh < qt) {
             val q = queue[qh++]
             val tx = q % side + (x - r - 1)
@@ -70,7 +73,7 @@ object Landing {
                     val o = map.obj[map.idx(nx, ny)].toInt()
                     if (o != 0 && maxOf(Math.abs(nx - x), Math.abs(ny - y)) > CLEAR_RADIUS) {
                         counted[li] = true
-                        if (o == treeId) trees++ else if (o == boulderId) boulders++
+                        if (o == treeId) trees++ else if (o == boulderId) boulders++ else if (o == bushId) bushes++
                     }
                 }
             }
@@ -78,18 +81,22 @@ object Landing {
         if (qt < 40) return R_ENCLOSED
         if (trees < minTrees) return R_TREES
         if (boulders < minBoulders) return R_BOULDERS
+        if (bushes < minBushes) return R_BUSHES
         return null
     }
 
     /** First valid tile scanning the whole map from a start derived from [salt]; -1 if there is none. */
-    fun find(map: GameMap, salt: Int, minTrees: Int = map.cfg.landing.minTrees, minBoulders: Int = map.cfg.landing.minBoulders): Int {
+    fun find(
+        map: GameMap, salt: Int, minTrees: Int = map.cfg.landing.minTrees, minBoulders: Int = map.cfg.landing.minBoulders,
+        minBushes: Int = map.cfg.landing.minBushes,
+    ): Int {
         val n = map.size
         val start = ((Noise.hash(salt, 7, map.seed.toInt()) ushr 1) % n)
         for (k in 0 until n) {
             val i = (start + k) % n
             val x = i % map.width; val y = i / map.width
             if (map.ground[i].toInt() != map.cfg.groundIndex("grass")) continue
-            if (check(map, x, y, map.cfg.landing, minTrees, minBoulders) == null) return i
+            if (check(map, x, y, map.cfg.landing, minTrees, minBoulders, minBushes) == null) return i
         }
         return -1
     }

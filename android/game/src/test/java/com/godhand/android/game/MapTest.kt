@@ -101,7 +101,7 @@ class ObjectsTest {
             assertTrue("seed $seed boulders ${boulders.toDouble() / landN}", boulders.toDouble() / landN in 0.005..0.02)
             assertTrue("seed $seed landing", m.landingX >= 0)
             assertEquals("seed $seed landing valid", null, Landing.check(m, m.landingX, m.landingY, cfg.landing,
-                cfg.landing.minTrees / 2, cfg.landing.minBoulders / 2))
+                cfg.landing.minTrees / 2, cfg.landing.minBoulders / 2, cfg.landing.minBushes / 2))
             // chunk counters match the layers
             val sumTree = m.chunkNodes[1].sumOf { it.toInt() }
             assertEquals(trees, sumTree)

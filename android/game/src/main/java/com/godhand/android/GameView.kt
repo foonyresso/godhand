@@ -143,7 +143,7 @@ class GameView(context: Context, private val updater: UpdateApi, private val onE
         if (bytes == null) { menuNote = "Збереження не знайдено"; return }
         try {
             val run = RunSnapshot.restore(bytes, cfg.world, cfg.people, cfg.buildings)
-            val p = PlayScreen.resume(context, updater, cfg, store, run) { showMenu() }
+            val p = PlayScreen.resume(context, updater, cfg, store, run, { showMenu() }, { newRunNow() })
             session = p
             show(p)
         } catch (e: SaveException) {
@@ -160,8 +160,14 @@ class GameView(context: Context, private val updater: UpdateApi, private val onE
         val cfg = GameContent.config ?: return
         val now = System.currentTimeMillis()
         if ((session?.hasRun == true || store.exists()) && now > confirmNewUntil) { confirmNewUntil = now + 4000L; return }
+        newRunNow()
+    }
+
+    /** Starts a new run without asking (the end-of-game screen: the old run is over). */
+    private fun newRunNow() {
+        val cfg = GameContent.config ?: return
         confirmNewUntil = 0L; menuNote = null; menuNoteDetail = null
-        val p = PlayScreen.newGame(context, updater, cfg, store) { showMenu() }
+        val p = PlayScreen.newGame(context, updater, cfg, store, { showMenu() }, { newRunNow() })
         session = p
         show(p)
     }

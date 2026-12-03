@@ -13,6 +13,8 @@ class GroundBake(private val map: GameMap, art: ArtConfig) {
         const val CHUNK_PX = CHUNK * CELL
         const val TREE_PIXEL = 0xFF1B3A22.toInt()
         const val BOULDER_PIXEL = 0xFF9A9AA0.toInt()
+        const val BUSH_PIXEL = 0xFFB0304A.toInt()
+        const val BARE_BUSH_PIXEL = 0xFF5E6B32.toInt()
         fun chunkBytes565() = CHUNK_PX * CHUNK_PX * 2
     }
 
@@ -38,6 +40,8 @@ class GroundBake(private val map: GameMap, art: ArtConfig) {
     fun overviewColor(i: Int): Int = when (map.obj[i].toInt()) {
         1 -> TREE_PIXEL
         2 -> BOULDER_PIXEL
+        3 -> BUSH_PIXEL
+        4 -> BARE_BUSH_PIXEL
         else -> overview[map.ground[i].toInt()]
     }
 }

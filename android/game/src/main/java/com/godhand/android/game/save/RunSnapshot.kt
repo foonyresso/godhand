@@ -32,6 +32,7 @@ class RunSnapshot private constructor(val seed: Long, val worldSeconds: Double, 
             list.add(Section(SEC_MAP, V_MAP, writeMap(sim.map), fast = true))
             list.add(Section(SEC_PEOPLE, V_PEOPLE, writePeople(sim)))
             list.add(Section(SEC_BUILDINGS, V_BUILDINGS, writeBuildings(sim)))
+            list.add(Section(SEC_NEEDS, V_NEEDS, writeNeeds(sim)))
             if (view != null) list.add(Section(SEC_VIEW, V_VIEW, bytes { it.writeFloat(view.camX); it.writeFloat(view.camY); it.writeFloat(view.zoom) }))
             return RunSnapshot(sim.map.seed, sim.worldSeconds, list, ++counter)
         }
@@ -42,6 +43,7 @@ class RunSnapshot private constructor(val seed: Long, val worldSeconds: Double, 
         const val V_PEOPLE = 1
         const val V_BUILDINGS = 1
         const val V_VIEW = 1
+        const val V_NEEDS = 1
 
         internal fun bytes(f: (DataOutputStream) -> Unit): ByteArray {
             val b = ByteArrayOutputStream()
@@ -54,6 +56,41 @@ class RunSnapshot private constructor(val seed: Long, val worldSeconds: Double, 
             o.writeLong(sim.rng.state); o.writeLong(sim.charRng.state)
             o.writeBoolean(sim.stage1Done); o.writeInt(sim.tripCount); o.writeFloat(sim.tripSeconds)
             for (a in arrayOf(sim.stock, sim.gathered, sim.spent)) { o.writeByte(a.size); for (v in a) o.writeInt(v) }
+        }
+
+        /** Stage 3: food and tiredness of people, the game-over flag, bushes that grow back. A save without it comes from before Stage 3. */
+        private fun writeNeeds(sim: GameSim) = bytes { o ->
+            val pp = sim.people
+            o.writeBoolean(sim.needsOn); o.writeBoolean(sim.gameOver); o.writeInt(sim.overDay)
+            o.writeInt(sim.eaten); o.writeBoolean(sim.survivedGoal); o.writeLong(sim.needRng.state)
+            o.writeInt(sim.realCount)
+            for (p in 0 until sim.realCount) { o.writeFloat(pp.food[p]); o.writeFloat(pp.tired[p]); o.writeFloat(pp.starving[p]) }
+            o.writeInt(sim.regrowCount)
+            for (k in 0 until sim.regrowCount) { o.writeInt(sim.regrowTile[k]); o.writeUTF(sim.world.objects[sim.regrowType[k] - 1].id); o.writeDouble(sim.regrowAt[k]) }
+        }
+
+        private fun readNeeds(data: ByteArray, sim: GameSim) {
+            val i = DataInputStream(ByteArrayInputStream(data))
+            val pp = sim.people
+            sim.needsOn = i.readBoolean(); sim.gameOver = i.readBoolean(); sim.overDay = i.readInt()
+            sim.eaten = i.readInt(); sim.survivedGoal = i.readBoolean(); sim.needRng.state = i.readLong()
+            val n = i.readInt()
+            if (n != sim.realCount) corrupt("needs of $n people, run has ${sim.realCount}")
+            for (p in 0 until n) {
+                pp.food[p] = i.readFloat(); pp.tired[p] = i.readFloat(); pp.starving[p] = i.readFloat()
+                if (!pp.food[p].isFinite() || !pp.tired[p].isFinite() || !pp.starving[p].isFinite()) corrupt("person $p has bad needs")
+            }
+            val r = i.readInt()
+            if (r < 0 || r > GameSim.REGROW_CAP) corrupt("bad regrow count")
+            var kept = 0
+            for (k in 0 until r) {
+                val t = i.readInt(); val id = i.readUTF(); val at = i.readDouble()
+                val type = sim.world.objectIndex(id)
+                if (t < 0 || t >= sim.map.size) corrupt("bad regrow tile")
+                if (type <= 0) continue // this bush kind is gone from the content: it just stays bare
+                sim.regrowTile[kept] = t; sim.regrowType[kept] = type.toByte(); sim.regrowAt[kept] = at; kept++
+            }
+            sim.regrowCount = kept
         }
 
         private fun writeMap(map: GameMap): ByteArray {
@@ -110,7 +147,7 @@ class RunSnapshot private constructor(val seed: Long, val worldSeconds: Double, 
             val parsed = SaveContainer.read(bytes)
             try {
                 for ((id, s) in parsed.sections) {
-                    val known = when (id) { SEC_META -> V_META; SEC_MAP -> V_MAP; SEC_PEOPLE -> V_PEOPLE; SEC_BUILDINGS -> V_BUILDINGS; SEC_VIEW -> V_VIEW; else -> continue }
+                    val known = when (id) { SEC_META -> V_META; SEC_MAP -> V_MAP; SEC_PEOPLE -> V_PEOPLE; SEC_BUILDINGS -> V_BUILDINGS; SEC_VIEW -> V_VIEW; SEC_NEEDS -> V_NEEDS; else -> continue }
                     if (s.version > known) throw SaveException(SaveError.TOO_NEW, "section $id version ${s.version}, this game reads up to $known")
                     if (s.version < 1) corrupt("section $id version 0")
                 }
@@ -120,6 +157,8 @@ class RunSnapshot private constructor(val seed: Long, val worldSeconds: Double, 
                 readBuildings(parsed.need(SEC_BUILDINGS).data, sim)
                 readPeople(parsed.need(SEC_PEOPLE).data, sim)
                 readMeta(parsed.need(SEC_META).data, sim)
+                val needs = parsed.sections[SEC_NEEDS]
+                if (needs != null) readNeeds(needs.data, sim) else sim.needsOn = false // a run from before Stage 3 has no berries: nobody starves in it
                 checkLinks(sim)
                 val view = parsed.sections[SEC_VIEW]?.let { s ->
                     val i = DataInputStream(ByteArrayInputStream(s.data))
@@ -227,7 +266,7 @@ class RunSnapshot private constructor(val seed: Long, val worldSeconds: Double, 
             for (p in 0 until pp.count) {
                 val tx = pp.tileX(p); val ty = pp.tileY(p)
                 if (!pp.x[p].isFinite() || !pp.y[p].isFinite() || !map.inside(tx, ty)) corrupt("person $p is outside the map")
-                if (pp.state[p] < 0 || pp.state[p] > S_WANDER) corrupt("person $p has a bad state")
+                if (pp.state[p] < 0 || pp.state[p] > S_DEAD) corrupt("person $p has a bad state")
                 if (pp.jobTile[p] < -1 || pp.jobTile[p] >= map.size) corrupt("person $p has a bad job")
                 if (pp.siteJob[p] < -1 || pp.siteJob[p] >= b.count) corrupt("person $p has a bad site")
                 if (pp.blackHead[p] < 0 || pp.blackHead[p] >= BLACK_SLOTS) corrupt("person $p has a bad ring")

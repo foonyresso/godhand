@@ -35,6 +35,25 @@ class GameSim(
     /** Experience curve of skills, built from people.json. */
     val curve = SkillCurve(pcfg.skills)
     var stage1Done = false; internal set
+
+    // ---- needs (Stage 3) ----
+    /** False for a run loaded from a save made before Stage 3: nobody gets hungry in a run that has no berries. */
+    var needsOn = true; internal set
+    /** Everybody is dead: the run is over, the sim stops. */
+    var gameOver = false; internal set
+    /** Day on which the game ended (for the summary). */
+    var overDay = 0; internal set
+    /** Rations eaten so far (food in stock + carried + eaten = start + gathered). */
+    var eaten = 0; internal set
+    /** The "survive N days" goal was reached (announced once). */
+    var survivedGoal = false; internal set
+    /** Bushes that were emptied and grow back: tile, the object type to restore, world second of the harvest. */
+    internal val regrowTile = IntArray(REGROW_CAP)
+    internal val regrowType = ByteArray(REGROW_CAP)
+    internal val regrowAt = DoubleArray(REGROW_CAP)
+    internal var regrowCount = 0
+    internal val needRng = SimRng(map.seed xor 0x1B873593L)
+    private var night = false
     /** Gather trips (node -> wreck -> deposit): data for the day-length decision in Stage 2. */
     var tripCount = 0; internal set
     var tripSeconds = 0f; internal set
@@ -51,11 +70,19 @@ class GameSim(
         const val EV_CAMPFIRE_LIT = 1
         const val EV_HUT_READY = 2
         const val EV_STAGE_DONE = 3
+        // events with a person: kind in the low byte, person index above it
+        const val EV_HUNGRY = 4        // the bar fell and the stock is empty
+        const val EV_STARVING = 5      // zero food: work slows down
+        const val EV_DIED = 6
+        const val EV_GAME_OVER = 7
+        const val EV_GOAL_SURVIVED = 8
+        const val REGROW_CAP = 4096
     }
 
     /** Place the wreck with its top-left tile at (tx, ty) and spawn the two survivors below it. */
     fun crashAt(tx: Int, ty: Int) {
         addBuilding(0, tx, ty, B_DONE)
+        stock[KIND_FOOD] = pcfg.needs.startRations
         spawnPerson(0, tx + 0.5f, ty + 2.5f)
         spawnPerson(1, tx + 2.5f, ty + 2.5f)
     }
@@ -87,6 +114,7 @@ class GameSim(
         people.nameIdx[p] = rng.nextInt(names.size).toShort()
         people.state[p] = S_IDLE.toByte()
         people.timer[p] = 0.5f
+        people.food[p] = 1f; people.tired[p] = 0.1f * p // the two survivors do not get tired in the same minute
         rollCharacter(p)
         realCount = people.count
         return p
@@ -133,11 +161,19 @@ class GameSim(
     // ======================= step =======================
 
     fun step(dt: Float) {
+        if (gameOver) return
         time += dt
         worldSeconds += dt
         val pp = people
+        if (needsOn) {
+            val h = calendar.hour(worldSeconds)
+            val n = pcfg.needs
+            night = if (n.nightStart > n.nightEnd) h >= n.nightStart || h < n.nightEnd else h >= n.nightStart && h < n.nightEnd
+        }
         for (p in 0 until pp.count) { pp.prevX[p] = pp.x[p]; pp.prevY[p] = pp.y[p] }
         for (p in 0 until pp.count) if (!pp.dummy[p]) updatePerson(p, dt) else stepDummy(p, dt)
+        if (needsOn) updateNeeds(dt)
+        if (regrowCount > 0) regrow()
         plannerAcc += dt
         if (plannerAcc >= pcfg.plannerInterval) { plannerAcc -= pcfg.plannerInterval.toFloat(); plan() }
     }
@@ -153,8 +189,24 @@ class GameSim(
                 if (follow(p, dt)) {
                     if (pp.state[p].toInt() != S_WALK_TO_NODE) return // path failed inside follow
                     pp.state[p] = S_WORK_NODE.toByte(); pp.timer[p] = 0f
-                    pp.activity[p] = (if (nodeKind(pp.jobTile[p]) == KIND_WOOD) A_CHOP else A_BREAK).toByte()
+                    pp.activity[p] = when (nodeKind(pp.jobTile[p])) { KIND_WOOD -> A_CHOP; KIND_FOOD -> A_PICK; else -> A_BREAK }.toByte()
                 }
+            }
+            S_DEAD -> {}
+            S_WALK_TO_EAT -> if (follow(p, dt)) {
+                if (pp.state[p].toInt() == S_WALK_TO_EAT) { pp.state[p] = S_EAT.toByte(); pp.activity[p] = A_EAT.toByte(); pp.timer[p] = pcfg.needs.eatSeconds.toFloat() }
+            }
+            S_EAT -> { pp.timer[p] -= dt; if (pp.timer[p] <= 0f) eat(p) }
+            S_WALK_TO_BED -> {
+                val arrived = follow(p, dt)
+                val st = pp.state[p].toInt()
+                if (st == S_WALK_TO_BED && arrived) startSleep(p)
+                else if (st == S_IDLE) startSleep(p) // no way to the bed: sleep where standing
+            }
+            S_SLEEP -> {
+                val n = pcfg.needs
+                val hungry = pp.food[p] <= 0f && stock[KIND_FOOD] > 0
+                if ((!night && pp.tired[p] <= n.wakeBelow) || hungry) toIdle(p, 0.3f)
             }
             S_WORK_NODE -> work(p, dt)
             S_WALK_TO_STOCK -> if (follow(p, dt) && pp.state[p].toInt() == S_WALK_TO_STOCK) {
@@ -173,12 +225,119 @@ class GameSim(
                 if (!siteAlive(b, p)) { dropSite(p); return }
                 // a higher building level works a little faster; every full second of work gives xp
                 val sec = buildings.progress[b].toInt()
-                buildings.progress[b] += dt * workFactor(p, SK_BUILD)
+                buildings.progress[b] += dt * workFactor(p, SK_BUILD) * speedFactor(p)
                 addXp(p, SK_BUILD, (buildings.progress[b].toInt() - sec) * pcfg.skills.list[SK_BUILD].xp)
                 if (buildings.progress[b] >= buildings.work[b]) completeBuilding(b, p)
             }
         }
     }
+
+    // ======================= needs =======================
+
+    /** Work and walking slow down when the person has no food at all. */
+    private fun speedFactor(p: Int): Float = if (needsOn && people.food[p] <= 0f) pcfg.needs.weakSpeed.toFloat() else 1f
+
+    private fun toNodeActivity(kind: Int): Byte = when (kind) { KIND_WOOD -> A_TO_TREE; KIND_FOOD -> A_TO_BUSH; else -> A_TO_BOULDER }.toByte()
+
+    private fun foodUrgent() = stock[KIND_FOOD] < pcfg.needs.foodUrgent
+
+    private fun hungry(p: Int) = people.food[p] <= pcfg.needs.eatBelow
+
+    /** Night, or too tired to go on. A hungry person with nothing to eat looks for berries instead of sleeping, until exhausted. */
+    private fun sleepy(p: Int): Boolean {
+        val n = pcfg.needs
+        val t = people.tired[p]
+        if (t >= n.exhausted) return true
+        return night && t >= n.sleepAbove && !(hungry(p) && stock[KIND_FOOD] <= 0)
+    }
+
+    private fun needsAttention(p: Int): Boolean = (hungry(p) && stock[KIND_FOOD] > 0) || sleepy(p)
+
+    /** An idle person eats when hungry and food is in stock, sleeps when tired; true if they set off. */
+    private fun attendNeeds(p: Int): Boolean {
+        val pp = people
+        if (hungry(p) && stock[KIND_FOOD] > 0) {
+            val w = wreckIdx
+            if (w >= 0 && startPath(p, buildings.tx[w], buildings.ty[w], buildings.w[w], buildings.h[w], true)) {
+                pp.state[p] = S_WALK_TO_EAT.toByte(); pp.activity[p] = A_TO_EAT.toByte()
+                return true
+            }
+        }
+        if (sleepy(p)) {
+            val b = bedSpot()
+            if (b >= 0 && startPath(p, buildings.tx[b], buildings.ty[b], buildings.w[b], buildings.h[b], true)) {
+                pp.state[p] = S_WALK_TO_BED.toByte(); pp.activity[p] = A_TO_BED.toByte()
+            } else startSleep(p) // no bed or no way there: sleep where standing
+            return true
+        }
+        return false
+    }
+
+    /** The hut if it stands, else the campfire, else the wreck. */
+    private fun bedSpot(): Int {
+        var b = buildings.find(bcfg.index("hut"), true)
+        if (b < 0) b = buildings.find(bcfg.index("campfire"), true)
+        return if (b >= 0) b else wreckIdx
+    }
+
+    private fun startSleep(p: Int) {
+        val pp = people
+        pp.state[p] = S_SLEEP.toByte(); pp.activity[p] = A_SLEEP.toByte(); pp.pathLen[p] = 0; pp.pathPos[p] = 0
+    }
+
+    private fun eat(p: Int) {
+        val pp = people
+        if (stock[KIND_FOOD] > 0) {
+            stock[KIND_FOOD]--; eaten++
+            pp.food[p] = minOf(pcfg.needs.foodMax.toFloat(), pp.food[p] + pcfg.needs.ration.toFloat())
+            pp.starving[p] = 0f
+            if (stock[KIND_FOOD] == 0) events.add(EV_HUNGRY)
+        }
+        toIdle(p, pcfg.pause.toFloat())
+    }
+
+    private fun updateNeeds(dt: Float) {
+        val pp = people
+        val n = pcfg.needs
+        val dayLen = world.calendar.dayLength.toFloat()
+        val drain = (n.foodPerDay * dt / dayLen).toFloat()
+        val tire = (n.tirePerDay * dt / dayLen).toFloat()
+        val rest = (n.restPerDay * dt / dayLen).toFloat()
+        val limit = (n.starveDays * dayLen).toFloat()
+        var alive = 0
+        for (p in 0 until realCount) {
+            if (pp.state[p].toInt() == S_DEAD) continue
+            alive++
+            pp.food[p] = maxOf(0f, pp.food[p] - drain)
+            pp.tired[p] = if (pp.state[p].toInt() == S_SLEEP) maxOf(0f, pp.tired[p] - rest) else minOf(1f, pp.tired[p] + tire)
+            if (pp.food[p] <= 0f) {
+                if (pp.starving[p] == 0f && stock[KIND_FOOD] <= 0) events.add(EV_STARVING or (p shl 8))
+                pp.starving[p] += dt
+                if (pp.starving[p] >= limit) { die(p); alive-- }
+            } else pp.starving[p] = 0f
+        }
+        if (realCount > 0 && alive == 0 && !gameOver) { gameOver = true; overDay = day; events.add(EV_GAME_OVER); return }
+        if (!survivedGoal && alive > 0 && day > n.goalDays) { survivedGoal = true; events.add(EV_GOAL_SURVIVED) }
+    }
+
+    /** Death: the person stays where they fell. Goods in hand go to the stock, a reserved node and a build site are freed. */
+    private fun die(p: Int) {
+        val pp = people
+        if (pp.carryAmt[p] > 0) { stock[pp.carryKind[p].toInt()] += pp.carryAmt[p].toInt(); pp.carryAmt[p] = 0; pp.carryKind[p] = 0 }
+        release(p)
+        val b = pp.siteJob[p]
+        if (b >= 0 && buildings.alive[b] && buildings.builder[b] == p) buildings.builder[b] = -1
+        pp.siteJob[p] = -1
+        pp.state[p] = S_DEAD.toByte(); pp.activity[p] = A_DEAD.toByte()
+        pp.pathLen[p] = 0; pp.pathPos[p] = 0; pp.timer[p] = 0f
+        events.add(EV_DIED or (p shl 8))
+    }
+
+    /** People still alive among the survivors. */
+    fun aliveCount(): Int { var n = 0; for (p in 0 until realCount) if (people.state[p].toInt() != S_DEAD) n++; return n }
+
+    /** Finished buildings and huts other than the wreck, for the end summary. */
+    fun builtCount(): Int { var n = 0; for (b in 1 until buildings.count) if (buildings.alive[b] && buildings.state[b].toInt() == B_DONE) n++; return n }
 
     // ======================= meteor and stress =======================
 
@@ -356,7 +515,38 @@ class GameSim(
 
     // ======================= gathering =======================
 
-    private fun kindOfResource(res: String) = when (res) { "wood" -> KIND_WOOD; "stone" -> KIND_STONE; else -> KIND_NONE }
+    private fun kindOfResource(res: String) = when (res) { "wood" -> KIND_WOOD; "stone" -> KIND_STONE; "food" -> KIND_FOOD; else -> KIND_NONE }
+    /** A used-up node: trees and boulders vanish, a bush turns into a bare one and grows back later. */
+    private fun emptyNode(t: Int) {
+        val x = t % map.width; val y = t / map.width
+        val o = map.obj[t].toInt()
+        val def = world.objects[o - 1]
+        val bare = if (def.depleted.isEmpty()) 0 else world.objectIndex(def.depleted)
+        if (bare <= 0) { map.setObject(x, y, 0, 0); return }
+        map.setObject(x, y, bare, world.objects[bare - 1].amount)
+        if (regrowCount >= REGROW_CAP) return // far too many at once: this one stays bare
+        val days = def.regrowMin + needRng.nextFloat() * (def.regrowMax - def.regrowMin)
+        regrowTile[regrowCount] = t; regrowType[regrowCount] = o.toByte()
+        regrowAt[regrowCount] = worldSeconds + days * world.calendar.dayLength
+        regrowCount++
+    }
+
+    /** Bare bushes whose time has come bear berries again (a meteor or a building on the tile cancels it). */
+    private fun regrow() {
+        var k = 0
+        while (k < regrowCount) {
+            if (regrowAt[k] > worldSeconds) { k++; continue }
+            val t = regrowTile[k]
+            val o = regrowType[k].toInt()
+            val bare = world.objectIndex(world.objects[o - 1].depleted)
+            if (map.obj[t].toInt() == bare && map.reservedBy[t].toInt() == 0)
+                map.setObject(t % map.width, t / map.width, o, world.objects[o - 1].amount)
+            else if (map.obj[t].toInt() == bare) { k++; continue } // someone stands by it: try again later
+            regrowCount--
+            regrowTile[k] = regrowTile[regrowCount]; regrowType[k] = regrowType[regrowCount]; regrowAt[k] = regrowAt[regrowCount]
+        }
+    }
+
     private fun nodeKind(tile: Int): Int {
         val o = map.obj[tile].toInt()
         return if (o == 0) KIND_NONE else kindOfResource(world.objects[o - 1].resource)
@@ -387,7 +577,7 @@ class GameSim(
         if (!nodeAlive(p)) { abortJob(p); return }
         val def = world.objects[map.obj[t].toInt() - 1]
         val sk = skillOfKind(kindOfResource(def.resource))
-        pp.timer[p] += if (sk >= 0) dt * workFactor(p, sk) else dt
+        pp.timer[p] += (if (sk >= 0) dt * workFactor(p, sk) else dt) * speedFactor(p)
         while (pp.timer[p] >= def.secondsPerUnit && map.objAmt[t] > 0 && pp.carryAmt[p] < pcfg.carry) {
             pp.timer[p] -= def.secondsPerUnit.toFloat()
             map.objAmt[t] = (map.objAmt[t] - 1).toByte()
@@ -397,7 +587,7 @@ class GameSim(
             if (sk >= 0) addXp(p, sk, pcfg.skills.list[sk].xp) // one gathered unit = one action
         }
         if (map.objAmt[t].toInt() <= 0) {
-            map.setObject(t % map.width, t / map.width, 0, 0)
+            emptyNode(t)
             release(p)
             sendToStock(p)
         } else if (pp.carryAmt[p] >= pcfg.carry) {
@@ -423,6 +613,8 @@ class GameSim(
         tripCount++; tripSeconds += time - pp.tripStart[p]
         val kind = pp.carryKind[p].toInt()
         pp.carryAmt[p] = 0; pp.carryKind[p] = 0
+        // a hungry or sleepy person stops here: the planner sends them to eat or to bed first
+        if (needsOn && needsAttention(p)) { release(p); toIdle(p, 0f); return }
         // keep working the same node if it still exists and the stock is still short (a task),
         // or, for free gathering, while no task is waiting and the stock is below the cap
         val task = nodeAlive(p) && deficit(kind) > 0
@@ -433,7 +625,7 @@ class GameSim(
             if (startPath(p, t % map.width, t / map.width, 1, 1, true)) {
                 pp.tripStart[p] = time
                 pp.state[p] = S_WALK_TO_NODE.toByte()
-                pp.activity[p] = (if (kind == KIND_WOOD) A_TO_TREE else A_TO_BOULDER).toByte()
+                pp.activity[p] = toNodeActivity(kind)
                 return
             }
         }
@@ -443,6 +635,7 @@ class GameSim(
 
     /** What the settlement still wants, per kind: first unbuilt plan entry, then the stock targets. */
     fun needed(kind: Int): Int {
+        if (kind == KIND_FOOD) return if (needsOn) pcfg.needs.foodTarget else 0
         val idx = firstUnpaid()
         if (idx >= 0) { val d = bcfg.types[idx]; return if (kind == KIND_WOOD) d.wood else if (kind == KIND_STONE) d.stone else 0 }
         return if (kind == KIND_WOOD) pcfg.stockWood else if (kind == KIND_STONE) pcfg.stockStone else 0
@@ -511,7 +704,7 @@ class GameSim(
     /** Try to give [p] a gathering job for [kind]. Returns true if a job was started. */
     private fun assignGather(p: Int, kind: Int, free: Boolean = false): Boolean {
         val pp = people
-        val objType = if (kind == KIND_WOOD) world.objectIndex("tree") else world.objectIndex("boulder")
+        val objType = when (kind) { KIND_WOOD -> world.objectIndex("tree"); KIND_FOOD -> world.objectIndex("bush"); else -> world.objectIndex("boulder") }
         repeat(6) {
             val node = findNode(p, objType)
             if (node < 0) { pp.activity[p] = A_NO_NODES.toByte(); return false }
@@ -521,7 +714,7 @@ class GameSim(
             if (startPath(p, node % map.width, node / map.width, 1, 1, true)) {
                 pp.tripStart[p] = time
                 pp.state[p] = S_WALK_TO_NODE.toByte()
-                pp.activity[p] = (if (kind == KIND_WOOD) A_TO_TREE else A_TO_BOULDER).toByte()
+                pp.activity[p] = toNodeActivity(kind)
                 pp.freeJob[p] = free
                 return true
             }
@@ -547,7 +740,7 @@ class GameSim(
     /** Move along the path. Returns true when the end is reached. */
     private fun follow(p: Int, dt: Float): Boolean {
         val pp = people
-        var budget = (pcfg.speedTiles * TILE * dt).toFloat()
+        var budget = (pcfg.speedTiles * TILE * dt).toFloat() * speedFactor(p)
         while (budget > 0f) {
             if (pp.pathPos[p] >= pp.pathLen[p]) return true
             val node = pp.path[p * PATH_CAP + pp.pathPos[p]]
@@ -589,7 +782,7 @@ class GameSim(
     private fun taskWaiting(): Boolean {
         for (b in 0 until buildings.count)
             if (buildings.alive[b] && buildings.state[b].toInt() == B_SITE && buildings.builder[b] == -1) return true
-        return deficit(KIND_WOOD) > 0 || deficit(KIND_STONE) > 0
+        return deficit(KIND_WOOD) > 0 || deficit(KIND_STONE) > 0 || deficit(KIND_FOOD) > 0
     }
 
     private fun plan() {
@@ -602,6 +795,9 @@ class GameSim(
             if (taskNow && pp.freeJob[p] && pp.state[p].toInt() == S_WALK_TO_NODE && pp.carryAmt[p].toInt() == 0) abortJob(p)
             if (pp.state[p].toInt() != S_IDLE.toInt() || pp.timer[p] > 0f) continue
             if (pp.carryAmt[p] > 0) { sendToStock(p); continue } // never leave goods in hand
+            if (pp.state[p].toInt() == S_DEAD) continue
+            if (needsOn && attendNeeds(p)) continue
+            if (needsOn && foodUrgent() && assignGather(p, KIND_FOOD)) continue
             if (assignBuild(p)) continue
             val dw = deficit(KIND_WOOD); val ds = deficit(KIND_STONE)
             val order = if (ds > dw) orderStoneFirst else orderWoodFirst
@@ -613,6 +809,7 @@ class GameSim(
                 if (assignGather(p, k)) { started = true; break }
             }
             if (started) continue
+            if (needsOn && deficit(KIND_FOOD) > 0 && assignGather(p, KIND_FOOD)) continue
             if (wantedSomething) { pp.timer[p] = 2f; continue } // nothing in reach or no path: wait and say so
             if (assignFreeGather(p)) continue
             wander(p)
@@ -664,9 +861,11 @@ class GameSim(
         for (p in 0 until people.count) {
             mix(java.lang.Float.floatToIntBits(people.x[p]).toLong()); mix(java.lang.Float.floatToIntBits(people.y[p]).toLong())
             mix(people.state[p].toLong()); mix(people.carryAmt[p].toLong())
+            if (p < realCount) { mix(java.lang.Float.floatToIntBits(people.food[p]).toLong()); mix(java.lang.Float.floatToIntBits(people.tired[p]).toLong()) }
             if (p < realCount) for (k in 0 until pcfg.skills.list.size) mix(people.skillXp[p * SKILL_CAP + k].toLong())
         }
-        for (k in 0..2) { mix(stock[k].toLong()); mix(gathered[k].toLong()); mix(spent[k].toLong()) }
+        for (k in 0 until KIND_COUNT) { mix(stock[k].toLong()); mix(gathered[k].toLong()); mix(spent[k].toLong()) }
+        mix(eaten.toLong()); mix(regrowCount.toLong())
         return h
     }
 }

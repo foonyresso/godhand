@@ -16,7 +16,7 @@ object WorldGen {
             map.recomputeAllNav()
             generateObjects(map)
             var i = Landing.find(map, 0)
-            if (i < 0) i = Landing.find(map, 0, cfg.landing.minTrees / 2, cfg.landing.minBoulders / 2)
+            if (i < 0) i = Landing.find(map, 0, cfg.landing.minTrees / 2, cfg.landing.minBoulders / 2, cfg.landing.minBushes / 2)
             if (i >= 0) { map.landingX = i % map.width; map.landingY = i / map.width; return map }
             s++
         }
@@ -81,6 +81,32 @@ object WorldGen {
             val gi = map.ground[i]
             if ((gi == grass || gi == sand) && map.obj[i].toInt() == 0 && bs[i] >= boulderT && bs[i] > 0f)
                 map.setObject(x, y, boulder, cfg.objects[boulder - 1].amount)
+        }
+        generateBushes(map, sH)
+    }
+
+    /** Berry bushes: patches on free grass, a small share of the grass tiles. Placed after trees and boulders, so those stay as they were. */
+    private fun generateBushes(map: GameMap, salt: Int) {
+        val cfg = map.cfg
+        val bush = cfg.objectIndex("bush")
+        if (cfg.gen.bushDensity <= 0.0 || bush <= 0) return
+        val grass = cfg.groundIndex("grass").toByte()
+        val w = map.width; val h = map.height
+        val sB = seedInt(map.seed, 7)
+        val score = FloatArray(map.size)
+        val tmp = FloatArray(map.size)
+        var cnt = 0
+        for (y in 0 until h) for (x in 0 until w) {
+            val i = y * w + x
+            if (map.ground[i] != grass || map.obj[i].toInt() != 0) continue
+            val s = Noise.fbm(x / 9f, y / 9f, sB, 2) * 0.7f + Noise.rand01(x, y, salt + 2) * 0.3f
+            score[i] = s
+            tmp[cnt++] = s
+        }
+        val t = quantile(tmp, cnt, 1.0 - cfg.gen.bushDensity)
+        for (i in 0 until map.size) {
+            if (map.ground[i] == grass && map.obj[i].toInt() == 0 && score[i] > 0f && score[i] >= t)
+                map.setObject(i % w, i / w, bush, cfg.objects[bush - 1].amount)
         }
     }
 
