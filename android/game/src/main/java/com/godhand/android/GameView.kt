@@ -204,7 +204,7 @@ class GameView(context: Context, private val updater: UpdateApi, private val onE
             c.drawRoundRect(menuRects[i], 20f, 20f, paint)
             paint.color = Color.WHITE
             val confirming = item == Item.NEW && System.currentTimeMillis() < confirmNewUntil
-            val label = if (item == Item.UPDATE) "Оновити (v${GameContent.shellVersion})" else if (confirming) "Стерти збереження? Ще раз" else item.label
+            val label = if (item == Item.UPDATE) "Оновити (v${GameContent.version})" else if (confirming) "Стерти збереження? Ще раз" else item.label
             c.drawText(label, width / 2f, top + 56f, paint)
         }
         val below = height * 0.28f + items.size * 100f
