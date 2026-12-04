@@ -49,6 +49,7 @@ func _build_context() -> GameContext:
 	c.sim = SimWorld.new(c.db, map)
 	c.sim.trees.set_trees(c.terrain.tree_pos, c.terrain.tree_variant)
 	c.atlas = Atlas.new(c.db)
+	RecordStore.load_into(c.sim.colony)
 	return c
 
 
