@@ -45,3 +45,10 @@ GAME_DESIGN 3.3, 5.2, 5.3, 15.1, 16.4, 16.6; RM 4, RM 5.
 - New building `shed` (storage shed): +100 storage of each resource (`storage` in `buildings.json`). `stockCap()` = wreck cap + sheds. Rule `storage` builds one when wood or stone fills 80% of the cap (up to 4).
 - HUD panel under the people list shows the rules that hold now with their reason and status.
 - Still to do in Stage 5: real storage with slots and reservation, hauling from storage to sites, woodcutter and stonecutter posts, job table with weights, tasks with deadlines and cancel conditions, site finder v2.
+
+## Progress (slice 2: posts and nearest drop-off)
+- Two new buildings in `buildings.json`: `woodpost` (woodcutter's post) and `stonepost` (stonecutter's post). Each is a drop-off and has `boost {resource, radius, speed}`: gathering that resource within 14 tiles of a finished post is 1.5 times faster (the best post counts, they do not stack).
+- Gathered goods now go to the nearest finished drop-off (the wreck, a shed or a post), not always to the wreck. The stock is still one number per resource; real slots and hauling from storage to sites stay for the next slice.
+- New condition type `population_at_least {count}`. Rules: woodcutter's post at 4 people, stonecutter's post at 6 (limit 2 each).
+- Posts are placed where the resource is thickest (best of up to 40 free spots within 12 tiles of the campfire, by objects within 8 tiles).
+- Still to do: real storage with slots and reservation, hauling from storage to sites, job table with weights, tasks with deadlines and cancel conditions.

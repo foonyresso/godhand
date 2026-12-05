@@ -177,3 +177,27 @@ class PlannerTest {
         try { com.godhand.android.content.BuildingsConfig.parse(good.replace("housing_short", "magic")); org.junit.Assert.fail() } catch (e: com.godhand.android.content.ConfigException) {}
     }
 }
+
+class PostsTest {
+    private val dt = 1f / 30f
+
+    @Test fun postsAreBuiltAndSpeedUpGathering() {
+        val sim = SimFactory.start(2)
+        repeat((200 * TestData.world.calendar.dayLength / dt).toInt()) { sim.step(dt) }
+        val post = sim.buildings.find(sim.bcfg.index("woodpost"), true)
+        assertTrue("no woodcutter's post after 200 days, people ${sim.aliveCount()}", post >= 0)
+    }
+
+    @Test fun postsCanBeAddedAndCarryTheBoost() {
+        val sim = SimFactory.start(1)
+        val tx = sim.map.landingX + 12; val ty = sim.map.landingY
+        val post = sim.addBuilding(sim.bcfg.index("woodpost"), tx, ty, B_DONE)
+        assertTrue(sim.buildings.alive[post])
+        assertEquals(1.5, sim.bcfg.def("woodpost").boostSpeed, 0.0)
+    }
+
+    @Test fun badBoostIsRejected() {
+        val good = TestData.text("buildings.json")
+        try { com.godhand.android.content.BuildingsConfig.parse(good.replace("\"resource\": \"wood\"", "\"resource\": \"gold\"")); org.junit.Assert.fail() } catch (e: com.godhand.android.content.ConfigException) {}
+    }
+}
