@@ -486,6 +486,9 @@ class GameSim(
         events.add(EV_BORN or (b shl 8))
     }
 
+    /** Kin of [p] for the person card: "Мати: Оксана", "Брат: Тарас, Данило" ... */
+    fun kinLines(p: Int): List<String> = Kinship.lines(people, realCount, p) { nameOf(it) }
+
     /** One line of the Book of births (for the UI and tests). */
     fun bookLine(p: Int): String {
         val pp = people

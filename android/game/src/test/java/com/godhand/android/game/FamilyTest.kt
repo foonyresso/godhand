@@ -100,3 +100,36 @@ class FamilyTest {
         assertEquals(2, sim.realCount)
     }
 }
+
+class KinshipTest {
+    private fun person(pp: People, i: Int, sex: Int, f: Int = -1, m: Int = -1) { pp.sex[i] = sex.toByte(); pp.fatherId[i] = f; pp.motherId[i] = m }
+
+    @Test fun namesOfRelatives() {
+        val pp = People()
+        // 0 grandfather, 1 grandmother; 2 father (son), 3 mother (outsider); 4 uncle, 5 aunt (own parents unknown, wife of 4)
+        person(pp, 0, 0); person(pp, 1, 1)
+        person(pp, 2, 0, 0, 1); person(pp, 3, 1)
+        person(pp, 4, 0, 0, 1)
+        person(pp, 5, 1, 0, 1)      // 5 is a sister of 2
+        person(pp, 6, 1, 2, 3)      // 6 = our person, daughter of 2 and 3
+        person(pp, 7, 0, 2, 3)      // brother
+        person(pp, 8, 0, 4, 9)      // cousin: child of uncle 4 and 9
+        person(pp, 9, 1)
+        person(pp, 10, 1, 8, 9)     // niece-like: child of cousin
+        val lines = Kinship.lines(pp, 11, 6) { "p$it" }
+        fun has(s: String) = assertTrue("$s in $lines", lines.contains(s))
+        has("Батько: p2"); has("Мати: p3"); has("Брат: p7"); has("Дід: p0"); has("Баба: p1")
+        has("Дядько: p4"); has("Тітка: p5"); has("Двоюрідний брат: p8")
+        assertTrue(lines.any { it.startsWith("Двоюрідна племінниця") })
+        // the tree: grandparents above, siblings and nothing else beside, children below
+        val t = Kinship.tree(pp, 11, 6) { "p$it" }
+        assertEquals(listOf(-2, -1, 0), t.map { it.generation }.filter { it <= 0 })
+        assertTrue(t.first { it.generation == -1 }.nodes.map { it.person }.containsAll(listOf(2, 3)))
+        assertTrue(t.first { it.generation == 0 }.nodes.any { it.person == 7 && it.label == "Брат" })
+        // husband or wife: shares a child
+        val l2 = Kinship.lines(pp, 11, 2) { "p$it" }
+        assertTrue(l2.contains("Дружина: p3"))
+        assertTrue(l2.contains("Дочка: p6") || l2.any { it.startsWith("Дочка") })
+        assertTrue(l2.any { it.startsWith("Син") })
+    }
+}
