@@ -99,6 +99,6 @@ class StockWindow {
         p.textAlign = Paint.Align.LEFT
         p.textSize = 24f
         p.color = Color.rgb(190, 190, 200)
-        c.drawText("Видів: $n. Ліміт кожного: ${sim.pcfg.wreckCap}. Гортайте пальцем.", win.left + PAD, win.bottom - 24f, p)
+        c.drawText("Видів: $n. Ліміт кожного: ${sim.stockCap()}. Гортайте пальцем.", win.left + PAD, win.bottom - 24f, p)
     }
 }

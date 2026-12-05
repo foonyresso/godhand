@@ -60,7 +60,7 @@ Android (`android/`), Kotlin. Rules about shell vs game: root `CLAUDE.md`.
 | Calendar, day/night light | `game/.../game/WorldCalendar.kt`, `DayLight.kt`, `content/CalendarConfig.kt` (`world.json` key `calendar`) |
 | Save and continue | `game/.../game/save/` (`SaveFormat.kt` file container, `RunSnapshot.kt` sections, `SaveStore.kt` disk); menu logic in `GameView.kt` |
 | Map and generation | `game/GameMap.kt`, `WorldGen.kt`, `Noise.kt`, `Landing.kt` (crash site choice), `GroundBake.kt` |
-| Buildings | `game/Buildings.kt`, `content/BuildingsConfig.kt`, `content/buildings.json` |
+| Buildings and planner (rules in JSON) | `game/Buildings.kt`, `content/BuildingsConfig.kt`, `content/buildings.json` (`planner` key), `GameSim.plannerTick` |
 | Rendering | `render/` (MapRenderer, WorldView, Camera, WorldAtlas, SlotLru), `Sprites.kt` |
 | UI | `ui/` (Hud, PersonCard, StockWindow, UiStyle, CameraGestures) |
 | Content (JSON, hot-updated) | `android/content/*.json`, loaders in `game/.../content/` |

@@ -100,6 +100,7 @@ class WorldView(private val sim: GameSim, private val atlas: WorldAtlas, private
         when (id) {
             "campfire" -> if (site) { name = "campfire_site"; frame = 0 } else { name = "campfire"; frame = (sim.time * 6f).toInt() and 1 }
             "hut" -> { name = "hut"; frame = if (site) minOf(2, (b.progress[i] / b.work[i].coerceAtLeast(0.01f) * 3f).toInt()) else 3 }
+            "shed" -> { name = "shed"; frame = if (site) minOf(1, (b.progress[i] / b.work[i].coerceAtLeast(0.01f) * 2f).toInt()) else 2 }
             else -> { name = id; frame = 0 }
         }
         val l = b.tx[i] * TILE.toFloat()

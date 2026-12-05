@@ -251,7 +251,7 @@ class IdleGatherAndCardTest {
     @Test fun freeGatheringRespectsTheCap() {
         val sim = SimFactory.start(5)
         repeat(30 * 60 * 20) { sim.step(1f / 30f) }
-        val cap = sim.pcfg.wreckCap
+        val cap = sim.stockCap()
         for (k in 1..2) assertTrue("kind $k stock ${sim.stock[k]}", sim.stock[k] <= cap + sim.pcfg.carry)
     }
 
