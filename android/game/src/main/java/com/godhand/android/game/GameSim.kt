@@ -441,9 +441,9 @@ class GameSim(
     }
 
     private fun related(a: Int, b: Int): Boolean {
+        if (fam.allowFamilyPairs) return false // the author's decision: any man and woman may have a child
         val pp = people
-        if (pp.fatherId[a] == b || pp.motherId[a] == b || pp.fatherId[b] == a || pp.motherId[b] == a) return true // parent and child: never
-        if (fam.allowFamilyPairs) return false
+        if (pp.fatherId[a] == b || pp.motherId[a] == b || pp.fatherId[b] == a || pp.motherId[b] == a) return true // parent and child
         val f = pp.fatherId[a]; val m = pp.motherId[a]
         return (f >= 0 && f == pp.fatherId[b]) || (m >= 0 && m == pp.motherId[b])
     }
