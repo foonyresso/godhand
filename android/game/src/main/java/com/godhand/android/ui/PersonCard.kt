@@ -26,7 +26,7 @@ class PersonCard {
 
     fun layout(w: Int, h: Int) {
         val cw = minOf(w - 32f, 640f)
-        box.set(w - 16f - cw, 176f, w - 16f, minOf(h - 120f, 176f + 620f))
+        box.set(w - 16f - cw, 176f, w - 16f, minOf(h - 120f, 176f + 720f))
         closeBtn.set(box.right - 70f, box.top + 12f, box.right - 12f, box.top + 66f)
     }
 
@@ -69,8 +69,16 @@ class PersonCard {
         y += 46f
         p.textSize = 28f
         p.color = Color.rgb(200, 200, 215)
-        c.drawText("${if (pp.sex[i].toInt() == 0) "Чоловік" else "Жінка"}, ${pp.age[i]} р.", x, y, p)
-        y += 46f
+        val child = sim.familyOn && sim.isChild(i)
+        val sexText = if (child) (if (pp.sex[i].toInt() == 0) "Хлопчик" else "Дівчинка") else (if (pp.sex[i].toInt() == 0) "Чоловік" else "Жінка")
+        c.drawText("$sexText, ${pp.age[i]} р." + if (pp.state[i].toInt() == S_DEAD) " (помер${if (pp.sex[i].toInt() == 0) "" else "ла"})" else if (pp.dueAt[i] > 0.0) ", чекає дитину" else "", x, y, p)
+        y += 40f
+        p.textSize = 22f
+        p.color = Color.rgb(170, 175, 190)
+        c.drawText(sim.bookLine(i).substringAfter(", "), x, y, p)
+        p.textSize = 28f
+        p.color = Color.rgb(200, 200, 215)
+        y += 40f
         row(c, p, x, y, "Завдання", PersonInfo.activityText(pp.activity[i].toInt())); y += 40f
         row(c, p, x, y, "Навіщо", PersonInfo.purposeText(sim, i)); y += 40f
         row(c, p, x, y, "Стан", PersonInfo.stateText(pp.state[i].toInt())); y += 40f
@@ -109,7 +117,7 @@ class PersonCard {
         p.textAlign = Paint.Align.LEFT
         p.color = Color.rgb(150, 150, 165)
         p.textSize = 22f
-        c.drawText("Настрій і родовід: з'являться на наступних етапах", x, y, p)
+        c.drawText("Настрій і родовід: на наступних етапах", x, y, p)
     }
 
     private fun bar(c: Canvas, p: Paint, x: Float, y: Float, label: String, frac: Float, color: Int, right: Float) {

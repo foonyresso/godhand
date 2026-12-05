@@ -35,6 +35,40 @@ class NeedsConfig(
     val nightStart: Double, val nightEnd: Double, val goalDays: Int,
 )
 
+/**
+ * Family (Stage 4), all times in game days. A child is a child for [adultDays] days; the age shown in years runs 0..[adultAge] over
+ * that time, then one year per calendar year. A woman can carry a child from [adultAge] to [fertileMaxAge], one at a time, with
+ * [birthIntervalDays] between births, only if a free bed place is left and the stock holds [foodReserveDays] days of food for everybody.
+ * After [oldAge] a person dies of age with chance [oldDeathPerDay] a day and works at [oldWork] speed.
+ * [allowFamilyPairs]: relatives may become a pair (a placeholder: with no newcomers the first family has nobody else; Stage 12 adds relations).
+ */
+class FamilyConfig(
+    val pregnancyDays: Double, val birthIntervalDays: Double, val adultDays: Double, val adultAge: Int, val fertileMaxAge: Int,
+    val oldAge: Int, val oldDeathPerDay: Double, val oldWork: Double, val foodReserveDays: Double, val childFood: Double,
+    val childScale: Double, val allowFamilyPairs: Boolean, val maxPeople: Int,
+) {
+    companion object {
+        val DEFAULT = FamilyConfig(6.0, 14.0, 24.0, 16, 45, 60, 0.04, 0.7, 14.0, 0.5, 0.65, true, 120)
+
+        fun parse(root: JSONObject, v: Jv): FamilyConfig {
+            if (!root.has("family")) return DEFAULT
+            val f = v.obj(root, "family")
+            val c = FamilyConfig(
+                v.num(f, "pregnancyDays"), v.num(f, "birthIntervalDays"), v.num(f, "adultDays"), v.int(f, "adultAge"), v.int(f, "fertileMaxAge"),
+                v.int(f, "oldAge"), v.num(f, "oldDeathPerDay"), v.num(f, "oldWork"), v.num(f, "foodReserveDays"), v.num(f, "childFood"),
+                v.num(f, "childScale"), v.bool(f, "allowFamilyPairs"), v.int(f, "maxPeople"),
+            )
+            if (c.pregnancyDays < 0.1 || c.pregnancyDays > 365.0 || c.birthIntervalDays < 0.0 || c.birthIntervalDays > 3650.0) v.fail("bad family times")
+            if (c.adultDays < 0.1 || c.adultDays > 3650.0 || c.adultAge < 1 || c.adultAge > 40) v.fail("bad family adult age")
+            if (c.fertileMaxAge <= c.adultAge || c.fertileMaxAge > 120 || c.oldAge <= c.adultAge || c.oldAge > 120) v.fail("bad family ages")
+            if (c.oldDeathPerDay < 0.0 || c.oldDeathPerDay > 1.0 || c.oldWork < 0.05 || c.oldWork > 1.0) v.fail("bad family old age")
+            if (c.foodReserveDays < 0.0 || c.foodReserveDays > 365.0 || c.childFood < 0.0 || c.childFood > 1.0) v.fail("bad family food")
+            if (c.childScale < 0.3 || c.childScale > 1.0 || c.maxPeople < 2 || c.maxPeople > 1000) v.fail("bad family limits")
+            return c
+        }
+    }
+}
+
 /** people.json: speed, carry, work and planner constants, skills, name lists. */
 class PeopleConfig(
     val speedTiles: Double, val carry: Int, val plannerInterval: Double, val pause: Double,
@@ -43,6 +77,7 @@ class PeopleConfig(
     val stockWood: Int, val stockStone: Int, val wreckCap: Int,
     val needs: NeedsConfig,
     val skills: SkillsConfig,
+    val family: FamilyConfig,
     val maleNames: List<String>, val femaleNames: List<String>,
 ) {
     companion object {
@@ -81,7 +116,7 @@ class PeopleConfig(
                 v.int(wander, "radius"), v.num(wander, "pauseMin"), v.num(wander, "pauseMax"),
                 v.int(root, "searchRadius"), v.num(root, "reservationTimeout"), v.num(root, "blacklistSeconds"),
                 v.int(stock, "wood"), v.int(stock, "stone"), v.int(root, "wreckCap"),
-                needs, skills,
+                needs, skills, FamilyConfig.parse(root, v),
                 list("male"), list("female"),
             )
             if (c.speedTiles <= 0.0 || c.speedTiles > 20.0) v.fail("bad speed")

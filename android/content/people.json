@@ -26,6 +26,11 @@
       {"id": "build", "name": "Будівництво",      "xp": 2}
     ]
   },
+  "family": {
+    "pregnancyDays": 6, "birthIntervalDays": 14, "adultDays": 24, "adultAge": 16, "fertileMaxAge": 45,
+    "oldAge": 60, "oldDeathPerDay": 0.04, "oldWork": 0.7, "foodReserveDays": 14, "childFood": 0.5,
+    "childScale": 0.65, "allowFamilyPairs": true, "maxPeople": 120
+  },
   "names": {
     "male": ["Остап", "Богдан", "Тарас", "Мирон", "Данило", "Ярема", "Левко", "Роман"],
     "female": ["Оксана", "Соломія", "Мар'яна", "Устина", "Ярина", "Олеся", "Зоряна", "Дарина"]

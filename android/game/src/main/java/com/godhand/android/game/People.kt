@@ -48,6 +48,7 @@ const val KIND_COUNT = 4 // KIND_NONE + resources; the stock window lists 1 unti
 
 /** Basic person model for the card (GAME_DESIGN 4.2-4.4a): traits are a bit mask, skills are levels with experience (see Skills.kt). */
 const val TRAIT_COUNT = 6
+const val NEVER_DAY = -1_000_000
 
 /** People as parallel arrays (SoA). Positions are floats in world units; prevX/prevY are for render interpolation. */
 class People {
@@ -75,6 +76,14 @@ class People {
     val food = FloatArray(PERSON_CAP) { 1f }
     val tired = FloatArray(PERSON_CAP)
     val starving = FloatArray(PERSON_CAP)
+    /** Book of births (Stage 4). A person id is the slot index and never changes: nobody is removed, the dead stay as dead. */
+    val birthDay = IntArray(PERSON_CAP)                  // game day of birth (founders: counted back from their age; may be below 1)
+    val fatherId = IntArray(PERSON_CAP) { -1 }           // -1 = unknown (the founders)
+    val motherId = IntArray(PERSON_CAP) { -1 }
+    val deathDay = IntArray(PERSON_CAP)                  // 0 = alive
+    val dueAt = DoubleArray(PERSON_CAP)                  // world second of the birth if pregnant, else 0
+    val dueFather = IntArray(PERSON_CAP) { -1 }
+    val lastBirthDay = IntArray(PERSON_CAP) { NEVER_DAY }
     val freeJob = BooleanArray(PERSON_CAP)       // gathering with no task waiting: any task takes priority
     val dummy = BooleanArray(PERSON_CAP)         // stress walkers: local steering, no pathfinding
 

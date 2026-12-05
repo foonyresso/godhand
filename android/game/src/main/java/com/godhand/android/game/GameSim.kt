@@ -36,6 +36,13 @@ class GameSim(
     val curve = SkillCurve(pcfg.skills)
     var stage1Done = false; internal set
 
+    // ---- family (Stage 4) ----
+    /** Births, ageing and housing growth. Off only in tests that need a fixed pair. */
+    var familyOn = true
+    internal val famRng = SimRng(map.seed xor 0x7F4A7C15L)
+    internal var lastFamilyDay = 0
+    val fam get() = pcfg.family
+
     // ---- needs (Stage 3) ----
     /** False for a run loaded from a save made before Stage 3: nobody gets hungry in a run that has no berries. */
     var needsOn = true; internal set
@@ -76,6 +83,8 @@ class GameSim(
         const val EV_DIED = 6
         const val EV_GAME_OVER = 7
         const val EV_GOAL_SURVIVED = 8
+        const val EV_BORN = 9          // a child was born: the baby's index above the kind
+        const val EV_HOUSE_READY = 10  // one more hut stands (not the first)
         const val REGROW_CAP = 4096
     }
 
@@ -115,21 +124,47 @@ class GameSim(
         people.state[p] = S_IDLE.toByte()
         people.timer[p] = 0.5f
         people.food[p] = 1f; people.tired[p] = 0.1f * p // the two survivors do not get tired in the same minute
-        rollCharacter(p)
+        rollCharacter(p, false)
+        setBirthFromAge(p)
+        people.fatherId[p] = -1; people.motherId[p] = -1; people.deathDay[p] = 0
+        people.dueAt[p] = 0.0; people.dueFather[p] = -1; people.lastBirthDay[p] = NEVER_DAY
         realCount = people.count
         return p
     }
 
+    /** Founders and old saves: the birth day follows from the age in years (a child's days are compressed, see [FamilyConfig]). */
+    internal fun setBirthFromAge(p: Int) {
+        val f = fam
+        val age = people.age[p].toInt()
+        val daysLived = if (age >= f.adultAge) f.adultDays + (age - f.adultAge) * world.calendar.daysPerYear else f.adultDays * age / f.adultAge
+        people.birthDay[p] = day - Math.round(daysLived).toInt()
+    }
+
+    /** Days lived by [p] on game day [d]. */
+    fun daysLived(p: Int, d: Int = day): Int = d - people.birthDay[p]
+
+    fun isChild(p: Int): Boolean = daysLived(p) < fam.adultDays
+
+    /** Age in years on game day [d]: a child runs 0..adultAge in adultDays, then one year per calendar year. */
+    fun ageYears(p: Int, d: Int = day): Int {
+        val f = fam
+        val lived = daysLived(p, d)
+        return if (lived < f.adultDays) (lived / f.adultDays * f.adultAge).toInt().coerceAtLeast(0)
+        else f.adultAge + ((lived - f.adultDays) / world.calendar.daysPerYear).toInt()
+    }
+
+    fun isAlive(p: Int) = people.state[p].toInt() != S_DEAD
+
     /** Basic character: adult age, two different traits, small starting skill levels (1-4). Traits do not change work yet (Stage 12); levels change work speed a little (see [workFactor]). */
-    private fun rollCharacter(p: Int) {
+    private fun rollCharacter(p: Int, baby: Boolean) {
         val pp = people
-        pp.age[p] = (18 + charRng.nextInt(18)).toByte()
+        pp.age[p] = if (baby) 0 else (18 + charRng.nextInt(18)).toByte()
         val a = charRng.nextInt(TRAIT_COUNT)
         var b = charRng.nextInt(TRAIT_COUNT - 1)
         if (b >= a) b++
         pp.traits[p] = (1 shl a) or (1 shl b)
         for (k in 0 until pcfg.skills.list.size) {
-            val level = 1 + charRng.nextInt(7) / 2
+            val level = if (baby) 1 else 1 + charRng.nextInt(7) / 2
             pp.skills[p * SKILL_CAP + k] = level.toShort()
             pp.skillXp[p * SKILL_CAP + k] = curve.at(level)
         }
@@ -173,6 +208,7 @@ class GameSim(
         for (p in 0 until pp.count) { pp.prevX[p] = pp.x[p]; pp.prevY[p] = pp.y[p] }
         for (p in 0 until pp.count) if (!pp.dummy[p]) updatePerson(p, dt) else stepDummy(p, dt)
         if (needsOn) updateNeeds(dt)
+        if (familyOn && !gameOver) familyDaily()
         if (regrowCount > 0) regrow()
         plannerAcc += dt
         if (plannerAcc >= pcfg.plannerInterval) { plannerAcc -= pcfg.plannerInterval.toFloat(); plan() }
@@ -235,7 +271,11 @@ class GameSim(
     // ======================= needs =======================
 
     /** Work and walking slow down when the person has no food at all. */
-    private fun speedFactor(p: Int): Float = if (needsOn && people.food[p] <= 0f) pcfg.needs.weakSpeed.toFloat() else 1f
+    private fun speedFactor(p: Int): Float {
+        var f = if (needsOn && people.food[p] <= 0f) pcfg.needs.weakSpeed.toFloat() else 1f
+        if (people.age[p] >= fam.oldAge) f *= fam.oldWork.toFloat()
+        return f
+    }
 
     private fun toNodeActivity(kind: Int): Byte = when (kind) { KIND_WOOD -> A_TO_TREE; KIND_FOOD -> A_TO_BUSH; else -> A_TO_BOULDER }.toByte()
 
@@ -308,7 +348,7 @@ class GameSim(
         for (p in 0 until realCount) {
             if (pp.state[p].toInt() == S_DEAD) continue
             alive++
-            pp.food[p] = maxOf(0f, pp.food[p] - drain)
+            pp.food[p] = maxOf(0f, pp.food[p] - if (pp.age[p] < fam.adultAge && isChild(p)) drain * fam.childFood.toFloat() else drain)
             pp.tired[p] = if (pp.state[p].toInt() == S_SLEEP) maxOf(0f, pp.tired[p] - rest) else minOf(1f, pp.tired[p] + tire)
             if (pp.food[p] <= 0f) {
                 if (pp.starving[p] == 0f && stock[KIND_FOOD] <= 0) events.add(EV_STARVING or (p shl 8))
@@ -329,6 +369,7 @@ class GameSim(
         if (b >= 0 && buildings.alive[b] && buildings.builder[b] == p) buildings.builder[b] = -1
         pp.siteJob[p] = -1
         pp.state[p] = S_DEAD.toByte(); pp.activity[p] = A_DEAD.toByte()
+        pp.deathDay[p] = day; pp.dueAt[p] = 0.0; pp.dueFather[p] = -1
         pp.pathLen[p] = 0; pp.pathPos[p] = 0; pp.timer[p] = 0f
         events.add(EV_DIED or (p shl 8))
     }
@@ -338,6 +379,119 @@ class GameSim(
 
     /** Finished buildings and huts other than the wreck, for the end summary. */
     fun builtCount(): Int { var n = 0; for (b in 1 until buildings.count) if (buildings.alive[b] && buildings.state[b].toInt() == B_DONE) n++; return n }
+
+    // ======================= family (Stage 4) =======================
+
+    private fun hutsDone(): Int { var n = 0; val t = bcfg.index("hut"); for (b in 0 until buildings.count) if (buildings.alive[b] && buildings.type[b] == t && buildings.state[b].toInt() == B_DONE) n++; return n }
+
+    /** Bed places in finished buildings. */
+    fun housingCapacity(): Int {
+        var n = 0
+        for (b in 0 until buildings.count) if (buildings.alive[b] && buildings.state[b].toInt() == B_DONE) n += bcfg.types[buildings.type[b]].housingSlots
+        return n
+    }
+
+    fun pregnantCount(): Int { var n = 0; for (p in 0 until realCount) if (people.dueAt[p] > 0.0 && isAlive(p)) n++; return n }
+    fun childCount(): Int { var n = 0; for (p in 0 until realCount) if (isAlive(p) && isChild(p)) n++; return n }
+
+    /** Beds in use: living people plus places reserved for unborn children. */
+    fun housingUsed(): Int = aliveCount() + pregnantCount()
+
+    private fun hutSiteExists(): Boolean {
+        val t = bcfg.index("hut")
+        for (b in 0 until buildings.count) if (buildings.alive[b] && buildings.type[b] == t && buildings.state[b].toInt() == B_SITE) return true
+        return false
+    }
+
+    /** A new hut is wanted: the next child would not fit, somebody could still have one, and no hut is being built. */
+    private fun needsMoreHousing(): Boolean {
+        if (buildings.count >= BUILDING_CAP - 2 || hutSiteExists()) return false
+        if (housingUsed() + 1 <= housingCapacity()) return false
+        if (aliveCount() >= fam.maxPeople) return false
+        for (p in 0 until realCount) if (isAlive(p) && people.sex[p].toInt() == 1 && people.age[p] <= fam.fertileMaxAge) return true
+        return false
+    }
+
+    /** Once per game day: ageing, death of old age, new pregnancies. */
+    private fun familyDaily() {
+        val d = day
+        if (d == lastFamilyDay) return
+        lastFamilyDay = d
+        val pp = people
+        for (p in 0 until realCount) if (isAlive(p)) pp.age[p] = ageYears(p, d).coerceAtMost(127).toByte()
+        for (p in 0 until realCount) {
+            if (!isAlive(p) || pp.age[p] < fam.oldAge) continue
+            if (famRng.nextFloat() < fam.oldDeathPerDay) die(p)
+        }
+        if (gameOver || dummyCount > 0) return
+        var used = housingUsed()
+        val cap = housingCapacity()
+        for (p in 0 until realCount) {
+            if (!isAlive(p) || pp.sex[p].toInt() != 1 || pp.dueAt[p] > 0.0) continue
+            if (isChild(p) || pp.age[p] > fam.fertileMaxAge || d - pp.lastBirthDay[p] < fam.birthIntervalDays) continue
+            if (used + 1 > cap || used + 1 > fam.maxPeople) break
+            val need = (used + 1) * fam.foodReserveDays * pcfg.needs.foodPerDay / pcfg.needs.ration
+            if (needsOn && stock[KIND_FOOD] < need) break
+            val man = partnerOf(p)
+            if (man < 0) continue
+            pp.dueAt[p] = worldSeconds + fam.pregnancyDays * world.calendar.dayLength
+            pp.dueFather[p] = man
+            used++
+        }
+    }
+
+    private fun related(a: Int, b: Int): Boolean {
+        val pp = people
+        if (pp.fatherId[a] == b || pp.motherId[a] == b || pp.fatherId[b] == a || pp.motherId[b] == a) return true // parent and child: never
+        if (fam.allowFamilyPairs) return false
+        val f = pp.fatherId[a]; val m = pp.motherId[a]
+        return (f >= 0 && f == pp.fatherId[b]) || (m >= 0 && m == pp.motherId[b])
+    }
+
+    /** First living adult man the woman may have a child with, or -1. Pair formation proper comes with Stage 12. */
+    private fun partnerOf(w: Int): Int {
+        for (m in 0 until realCount) {
+            if (!isAlive(m) || people.sex[m].toInt() != 0 || isChild(m) || related(w, m)) continue
+            return m
+        }
+        return -1
+    }
+
+    private fun births() {
+        if (dummyCount > 0) return
+        val pp = people
+        for (m in 0 until realCount) {
+            if (pp.dueAt[m] <= 0.0 || worldSeconds < pp.dueAt[m]) continue
+            if (!isAlive(m)) { pp.dueAt[m] = 0.0; continue }
+            giveBirth(m)
+        }
+    }
+
+    private fun giveBirth(m: Int) {
+        val pp = people
+        val f = pp.dueFather[m]
+        pp.dueAt[m] = 0.0; pp.dueFather[m] = -1
+        pp.lastBirthDay[m] = day
+        val b = spawnPerson(famRng.nextInt(2), pp.x[m] / TILE, pp.y[m] / TILE)
+        pp.fatherId[b] = f; pp.motherId[b] = m
+        // looks come from a parent, with a small chance of change
+        val from = if (f >= 0 && famRng.nextInt(2) == 0) f else m
+        pp.skin[b] = if (famRng.nextInt(10) == 0) famRng.nextInt(4).toByte() else pp.skin[from]
+        pp.hair[b] = if (famRng.nextInt(10) == 0) famRng.nextInt(4).toByte() else pp.hair[from]
+        val names = if (pp.sex[b].toInt() == 0) pcfg.maleNames else pcfg.femaleNames
+        pp.nameIdx[b] = famRng.nextInt(names.size).toShort()
+        rollCharacter(b, true)
+        pp.birthDay[b] = day
+        pp.food[b] = 1f; pp.tired[b] = 0f
+        events.add(EV_BORN or (b shl 8))
+    }
+
+    /** One line of the Book of births (for the UI and tests). */
+    fun bookLine(p: Int): String {
+        val pp = people
+        val parents = if (pp.motherId[p] < 0) "батьки невідомі" else "батьки: ${nameOf(pp.motherId[p])} і ${if (pp.fatherId[p] >= 0) nameOf(pp.fatherId[p]) else "?"}"
+        return "${nameOf(p)}, день народження ${pp.birthDay[p]}, $parents" + if (pp.deathDay[p] > 0) ", помер(ла) у день ${pp.deathDay[p]}" else ""
+    }
 
     // ======================= meteor and stress =======================
 
@@ -410,7 +564,7 @@ class GameSim(
         toIdle(p, pcfg.pause.toFloat())
         when (bcfg.types[buildings.type[b]].id) {
             "campfire" -> events.add(EV_CAMPFIRE_LIT)
-            "hut" -> events.add(EV_HUT_READY)
+            "hut" -> events.add(if (buildings.count > 0 && hutsDone() <= 1) EV_HUT_READY else EV_HOUSE_READY)
         }
         if (!stage1Done && planDone()) { stage1Done = true; events.add(EV_STAGE_DONE) }
     }
@@ -445,8 +599,11 @@ class GameSim(
     }
 
     private fun tryStartConstruction() {
-        val idx = firstUnpaid()
-        if (idx < 0 || !previousDone(idx)) return
+        var idx = firstUnpaid()
+        if (idx < 0) { // the start plan is done: a tiny builder rule (the seed of the Stage 5 planner) adds a hut when beds run out
+            if (!familyOn || !needsMoreHousing()) return
+            idx = bcfg.index("hut")
+        } else if (!previousDone(idx)) return
         val d = bcfg.types[idx]
         if (stock[KIND_WOOD] < d.wood || stock[KIND_STONE] < d.stone) return
         val site = findSite(d.w, d.h, idx) ?: return
@@ -467,7 +624,7 @@ class GameSim(
         val wr = wreckIdx
         val sx = buildings.tx[wr] + buildings.w[wr] / 2
         val sy = buildings.ty[wr] + buildings.h[wr] // first tile below the wreck
-        for (widen in 0..2) {
+        for (widen in 0..4) {
             val cands = ArrayList<Int>()
             val hi = maxD + widen * 3
             for (dy in -hi..hi) for (dx in -hi..hi) {
@@ -635,7 +792,12 @@ class GameSim(
 
     /** What the settlement still wants, per kind: first unbuilt plan entry, then the stock targets. */
     fun needed(kind: Int): Int {
-        if (kind == KIND_FOOD) return if (needsOn) pcfg.needs.foodTarget else 0
+        if (kind == KIND_FOOD) {
+            if (!needsOn) return 0
+            // with a family the stock must also cover the reserve for one more mouth (see FamilyConfig.foodReserveDays)
+            val reserve = if (familyOn) Math.ceil((aliveCount() + pregnantCount() + 1) * fam.foodReserveDays * pcfg.needs.foodPerDay / pcfg.needs.ration).toInt() else 0
+            return maxOf(pcfg.needs.foodTarget, reserve)
+        }
         val idx = firstUnpaid()
         if (idx >= 0) { val d = bcfg.types[idx]; return if (kind == KIND_WOOD) d.wood else if (kind == KIND_STONE) d.stone else 0 }
         return if (kind == KIND_WOOD) pcfg.stockWood else if (kind == KIND_STONE) pcfg.stockStone else 0
@@ -787,6 +949,7 @@ class GameSim(
 
     private fun plan() {
         val pp = people
+        if (familyOn) births()
         tryStartConstruction()
         val taskNow = taskWaiting()
         for (p in 0 until pp.count) {
@@ -797,6 +960,7 @@ class GameSim(
             if (pp.carryAmt[p] > 0) { sendToStock(p); continue } // never leave goods in hand
             if (pp.state[p].toInt() == S_DEAD) continue
             if (needsOn && attendNeeds(p)) continue
+            if (familyOn && p < realCount && isChild(p)) { wander(p); continue } // children play near the fire and do not work
             if (needsOn && foodUrgent() && assignGather(p, KIND_FOOD)) continue
             if (assignBuild(p)) continue
             val dw = deficit(KIND_WOOD); val ds = deficit(KIND_STONE)
@@ -865,7 +1029,8 @@ class GameSim(
             if (p < realCount) for (k in 0 until pcfg.skills.list.size) mix(people.skillXp[p * SKILL_CAP + k].toLong())
         }
         for (k in 0 until KIND_COUNT) { mix(stock[k].toLong()); mix(gathered[k].toLong()); mix(spent[k].toLong()) }
-        mix(eaten.toLong()); mix(regrowCount.toLong())
+        mix(eaten.toLong()); mix(regrowCount.toLong()); mix(famRng.state)
+        for (p in 0 until realCount) { mix(people.birthDay[p].toLong()); mix(people.motherId[p].toLong()); mix(java.lang.Double.doubleToLongBits(people.dueAt[p])) }
         return h
     }
 }
