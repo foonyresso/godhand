@@ -3,7 +3,11 @@
     {"id": "wreck",    "size": [3, 2], "cost": {},                      "work": 0,  "blocks": true},
     {"id": "campfire", "size": [1, 1], "cost": {"wood": 6},             "work": 8,  "blocks": true},
     {"id": "hut",      "size": [2, 2], "cost": {"wood": 12, "stone": 8}, "work": 30, "blocks": true, "housingSlots": 2},
-    {"id": "shed",     "size": [2, 1], "cost": {"wood": 14, "stone": 6}, "work": 20, "blocks": true, "storage": 100}
+    {"id": "shed",     "size": [2, 1], "cost": {"wood": 14, "stone": 6}, "work": 20, "blocks": true, "storage": 100},
+    {"id": "woodpost",  "size": [1, 1], "cost": {"wood": 10, "stone": 2}, "work": 14, "blocks": true,
+     "dropOff": true, "boost": {"resource": "wood", "radius": 14, "speed": 1.5}},
+    {"id": "stonepost", "size": [1, 1], "cost": {"wood": 8, "stone": 6},  "work": 16, "blocks": true,
+     "dropOff": true, "boost": {"resource": "stone", "radius": 14, "speed": 1.5}}
   ],
   "planner": [
     {"id": "campfire",  "build": "campfire", "priority": 100, "reason": "Потрібне вогнище",
@@ -13,6 +17,10 @@
     {"id": "more_beds", "build": "hut", "priority": 70, "reason": "Бракує ліжок для родини",
      "when": [{"type": "done", "building": "hut"}, {"type": "housing_short"}]},
     {"id": "storage",   "build": "shed", "priority": 50, "limit": 4, "reason": "Склад майже повний",
-     "when": [{"type": "done", "building": "hut"}, {"type": "stock_full", "percent": 80}]}
+     "when": [{"type": "done", "building": "hut"}, {"type": "stock_full", "percent": 80}]},
+    {"id": "woodcutters", "build": "woodpost", "priority": 60, "limit": 2, "reason": "Більше людей: потрібен пост лісоруба",
+     "when": [{"type": "done", "building": "hut"}, {"type": "population_at_least", "count": 4}]},
+    {"id": "stonecutters", "build": "stonepost", "priority": 55, "limit": 2, "reason": "Більше людей: потрібен пост каменяра",
+     "when": [{"type": "done", "building": "woodpost"}, {"type": "population_at_least", "count": 6}]}
   ]
 }

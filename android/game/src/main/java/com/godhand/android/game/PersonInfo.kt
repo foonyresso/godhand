@@ -57,7 +57,7 @@ object PersonInfo {
         else -> "відпочиває"
     }
 
-    fun buildingName(id: String): String = when (id) { "campfire" -> "Вогнище"; "hut" -> "Хатина"; "shed" -> "Склад"; else -> id }
+    fun buildingName(id: String): String = when (id) { "campfire" -> "Вогнище"; "hut" -> "Хатина"; "shed" -> "Склад"; "woodpost" -> "Пост лісоруба"; "stonepost" -> "Пост каменяра"; else -> id }
 
     fun resourceName(kind: Int): String = when (kind) { KIND_WOOD -> "Дерево"; KIND_STONE -> "Камінь"; KIND_FOOD -> "Їжа"; else -> "?" }
     /** ARGB colour of the placeholder icon of a resource. */

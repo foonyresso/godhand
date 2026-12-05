@@ -5,16 +5,20 @@ import org.json.JSONObject
 class BuildingDef(
     val id: String, val w: Int, val h: Int, val wood: Int, val stone: Int, val work: Double,
     val blocks: Boolean, val housingSlots: Int, val storage: Int,
+    /** People bring gathered goods here when it is the nearest drop-off (the wreck and sheds are drop-offs too). */
+    val dropOff: Boolean = false,
+    /** A post: gathering [boostResource] ("wood" or "stone") within [boostRadius] tiles of it is [boostSpeed] times faster. Empty = no boost. */
+    val boostResource: String = "", val boostRadius: Int = 0, val boostSpeed: Double = 1.0,
 )
 
 /** One condition of a planner rule. [type] is one of [PlannerRule.TYPES]; [building] and [percent] are used by some types. */
-class Condition(val type: String, val building: String, val percent: Int)
+class Condition(val type: String, val building: String, val percent: Int, val count: Int = 0)
 
 /** A planner rule (Stage 5): when all [when] conditions hold, the settlement wants [build]. Higher [priority] goes first. [limit] caps the number of such buildings. */
 class PlannerRule(val id: String, val build: String, val priority: Int, val limit: Int, val reason: String, val when_: List<Condition>) {
     companion object {
-        /** none: no such building or site yet; done: at least one is finished; housing_short: the next child would not fit; stock_full: wood or stone fills percent of the storage. */
-        val TYPES = listOf("none", "done", "housing_short", "stock_full")
+        /** none: no such building or site yet; done: at least one is finished; housing_short: the next child would not fit; stock_full: wood or stone fills percent of the storage; population_at_least: this many people alive. */
+        val TYPES = listOf("none", "done", "housing_short", "stock_full", "population_at_least")
     }
 }
 
@@ -25,7 +29,7 @@ class BuildingsConfig(val types: List<BuildingDef>, val planner: List<PlannerRul
 
     companion object {
         const val FILE = "buildings.json"
-        val REQUIRED = listOf("wreck", "campfire", "hut", "shed")
+        val REQUIRED = listOf("wreck", "campfire", "hut", "shed", "woodpost", "stonepost")
 
         fun parse(text: String): BuildingsConfig {
             val v = Jv(FILE)
@@ -47,7 +51,14 @@ class BuildingsConfig(val types: List<BuildingDef>, val planner: List<PlannerRul
                     v.num(o, "work"), v.bool(o, "blocks"),
                     if (o.has("housingSlots")) v.int(o, "housingSlots") else 0,
                     if (o.has("storage")) v.int(o, "storage") else 0,
-                )
+                    o.has("dropOff") && v.bool(o, "dropOff"),
+                    if (o.has("boost")) v.str(v.obj(o, "boost"), "resource") else "",
+                    if (o.has("boost")) v.int(v.obj(o, "boost"), "radius") else 0,
+                    if (o.has("boost")) v.num(v.obj(o, "boost"), "speed") else 1.0,
+                ).also { d ->
+                    if (d.boostResource != "" && d.boostResource != "wood" && d.boostResource != "stone") v.fail("boost resource must be wood or stone")
+                    if (d.boostResource != "" && (d.boostRadius !in 1..60 || d.boostSpeed < 1.0 || d.boostSpeed > 5.0)) v.fail("bad boost radius or speed")
+                }
             }
             if (types.map { it.id } != REQUIRED) v.fail("types must be exactly $REQUIRED in this order")
             val ids = types.map { it.id }
@@ -65,7 +76,9 @@ class BuildingsConfig(val types: List<BuildingDef>, val planner: List<PlannerRul
                     if ((t == "none" || t == "done") && b !in ids) v.fail("planner rule $i: condition '$t' needs a known building")
                     val pc = if (c.has("percent")) v.int(c, "percent") else 0
                     if (t == "stock_full" && pc !in 1..100) v.fail("planner rule $i: percent must be 1..100")
-                    Condition(t, b, pc)
+                    val cnt = if (c.has("count")) v.int(c, "count") else 0
+                    if (t == "population_at_least" && cnt !in 1..1000) v.fail("planner rule $i: count must be 1..1000")
+                    Condition(t, b, pc, cnt)
                 }
                 PlannerRule(v.str(o, "id"), build, v.int(o, "priority"), if (o.has("limit")) v.int(o, "limit") else 1000, v.str(o, "reason"), conds)
             }

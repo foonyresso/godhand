@@ -601,6 +601,7 @@ class GameSim(
         "none" -> countOf(bcfg.index(c.building)) == 0
         "done" -> countOf(bcfg.index(c.building), true) > 0
         "housing_short" -> housingShort()
+        "population_at_least" -> aliveCount() >= c.count
         "stock_full" -> { val cap = stockCap(); stock[KIND_WOOD] * 100 >= c.percent * cap || stock[KIND_STONE] * 100 >= c.percent * cap }
         else -> false
     }
@@ -668,7 +669,8 @@ class GameSim(
         val cx = buildings.tx[ref] + buildings.w[ref] / 2
         val cy = buildings.ty[ref] + buildings.h[ref] / 2
         val minD = if (isCampfire) 3 else 3
-        val maxD = if (isCampfire) 5 else 7
+        val boost = bcfg.types[typeIdx].boostResource
+        val maxD = if (isCampfire) 5 else if (boost != "") 12 else 7
         val wr = wreckIdx
         val sx = buildings.tx[wr] + buildings.w[wr] / 2
         val sy = buildings.ty[wr] + buildings.h[wr] // first tile below the wreck
@@ -681,9 +683,22 @@ class GameSim(
                 val tx = cx + dx - w / 2; val ty = cy + dy - h / 2
                 if (siteFree(tx, ty, w, h)) cands.add(ty * map.width + tx)
             }
+            if (boost != "" && cands.isNotEmpty()) { // a post goes where the resource is thickest
+                val type = world.objectIndex(if (boost == "wood") "tree" else "boulder")
+                val sample = ArrayList<Int>()
+                for (k in 0 until minOf(40, cands.size)) sample.add(cands.removeAt(rng.nextInt(cands.size)))
+                fun score(c: Int): Int {
+                    var n = 0
+                    val cx2 = c % map.width; val cy2 = c / map.width
+                    for (y in cy2 - 8..cy2 + 8) for (x in cx2 - 8..cx2 + 8) if (map.inside(x, y) && map.obj[map.idx(x, y)].toInt() == type) n++
+                    return n
+                }
+                sample.sortByDescending { score(it) }
+                cands.clear(); cands.addAll(0, sample.reversed()) // popped from the end: best first
+            }
             var tries = 0
             while (cands.isNotEmpty() && tries < 20) {
-                val k = rng.nextInt(cands.size)
+                val k = if (boost != "") cands.size - 1 else rng.nextInt(cands.size)
                 val c = cands.removeAt(k); tries++
                 // the wreck must stay connected to the site
                 val n = path.find(sx, sy, c % map.width, c / map.width, w, h, true, scratchPath, 0, PATH_CAP)
@@ -782,7 +797,7 @@ class GameSim(
         if (!nodeAlive(p)) { abortJob(p); return }
         val def = world.objects[map.obj[t].toInt() - 1]
         val sk = skillOfKind(kindOfResource(def.resource))
-        pp.timer[p] += (if (sk >= 0) dt * workFactor(p, sk) else dt) * speedFactor(p)
+        pp.timer[p] += (if (sk >= 0) dt * workFactor(p, sk) * postBoost(t, def.resource) else dt) * speedFactor(p)
         while (pp.timer[p] >= def.secondsPerUnit && map.objAmt[t] > 0 && pp.carryAmt[p] < pcfg.carry) {
             pp.timer[p] -= def.secondsPerUnit.toFloat()
             map.objAmt[t] = (map.objAmt[t] - 1).toByte()
@@ -800,9 +815,39 @@ class GameSim(
         }
     }
 
+    /** The finished drop-off (wreck, shed, post) nearest to person [p], or the wreck. */
+    private fun nearestDropOff(p: Int): Int {
+        val tx = people.tileX(p); val ty = people.tileY(p)
+        var best = wreckIdx
+        var bestD = Int.MAX_VALUE
+        for (b in 0 until buildings.count) {
+            if (!buildings.alive[b] || buildings.state[b].toInt() != B_DONE) continue
+            val d = bcfg.types[buildings.type[b]]
+            if (b != 0 && !d.dropOff && d.storage == 0) continue
+            val dx = maxOf(buildings.tx[b] - tx, tx - (buildings.tx[b] + buildings.w[b] - 1), 0)
+            val dy = maxOf(buildings.ty[b] - ty, ty - (buildings.ty[b] + buildings.h[b] - 1), 0)
+            val dist = dx * dx + dy * dy
+            if (dist < bestD) { bestD = dist; best = b }
+        }
+        return best
+    }
+
+    /** Speed factor of gathering at node tile [t]: the best post of that resource within its radius, else 1. */
+    private fun postBoost(t: Int, resource: String): Float {
+        var best = 1.0
+        val nx = t % map.width; val ny = t / map.width
+        for (b in 0 until buildings.count) {
+            if (!buildings.alive[b] || buildings.state[b].toInt() != B_DONE) continue
+            val d = bcfg.types[buildings.type[b]]
+            if (d.boostResource != resource || d.boostSpeed <= best) continue
+            if (maxOf(Math.abs(buildings.tx[b] - nx), Math.abs(buildings.ty[b] - ny)) <= d.boostRadius) best = d.boostSpeed
+        }
+        return best.toFloat()
+    }
+
     private fun sendToStock(p: Int) {
         val pp = people
-        val w = wreckIdx
+        val w = nearestDropOff(p)
         pp.activity[p] = A_CARRY.toByte()
         if (w >= 0 && startPath(p, buildings.tx[w], buildings.ty[w], buildings.w[w], buildings.h[w], true)) {
             pp.state[p] = S_WALK_TO_STOCK.toByte()
