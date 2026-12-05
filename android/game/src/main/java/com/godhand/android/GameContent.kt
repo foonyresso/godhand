@@ -16,6 +16,12 @@ object GameContent {
     @Volatile var shellVersion = 0
     @Volatile var packageVersion = 0
 
+    /**
+     * Єдиний номер версії для гравця. Оболонка і пакет гри беруть номер з одного лічильника збірок CI,
+     * тому більший з двох і є актуальна версія: вона лише зростає і однакова скрізь.
+     */
+    val version: Int get() = maxOf(shellVersion, packageVersion, host?.packageVersion ?: 0)
+
     fun init(h: GameHost) {
         host = h
         shellVersion = h.shellVersion

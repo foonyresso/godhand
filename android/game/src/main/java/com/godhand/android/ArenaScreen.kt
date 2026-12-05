@@ -299,7 +299,7 @@ class ArenaScreen(context: Context, private val updater: UpdateApi, private val 
         c.drawRoundRect(updateBtn, 16f, 16f, paint)
         paint.color = Color.WHITE
         paint.textSize = 28f
-        c.drawText("Оновити (v${GameContent.shellVersion})", updateBtn.centerX(), updateBtn.centerY() + 10f, paint)
+        c.drawText("Оновити (v${GameContent.version})", updateBtn.centerX(), updateBtn.centerY() + 10f, paint)
         paint.textAlign = Paint.Align.LEFT
         paint.textSize = 30f
         paint.color = blue
