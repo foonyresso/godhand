@@ -20,6 +20,7 @@ var damage: DamageSystem
 var spawner: SpawnSystem
 var house_sys: HouseSystem
 var blasts: BlastSystem
+var colony: ColonySystem
 var _proj_sys: ProjectileSystem
 var _ai: UnitAi
 
@@ -37,6 +38,7 @@ func _init(p_db: UnitDb, p_map: MapData) -> void:
 	spawner = SpawnSystem.new(units, db, map)
 	house_sys = HouseSystem.new(houses, trees, units, map, db, spawner, events)
 	blasts = BlastSystem.new(units, houses, trees, damage, events)
+	colony = ColonySystem.new(units, houses, db)
 
 
 func tick(dt: float) -> void:
@@ -45,6 +47,7 @@ func tick(dt: float) -> void:
 	_ai.update_all(dt, tick_no)
 	house_sys.update(dt)
 	_proj_sys.update(dt)
+	colony.update(dt)
 
 
 # ------------------------------------------------------------ API для гравця й інструментів
@@ -77,3 +80,4 @@ func clear_units_and_houses() -> void:
 	units.clear()
 	houses.clear()
 	projectiles.clear()
+	colony.reset()
