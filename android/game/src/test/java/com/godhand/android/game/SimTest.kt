@@ -153,7 +153,8 @@ class BuildTest {
         val hutI = SimFactory.buildings.index("hut")
         val h = sim.buildings.find(hutI, true)
         assertTrue(h >= 0)
-        sim.removeBuilding(h)
+        // the family may already have built more huts: remove them all
+        for (b in 0 until sim.buildings.count) if (sim.buildings.alive[b] && sim.buildings.type[b] == hutI) sim.removeBuilding(b)
         assertEquals(-1, sim.buildings.find(hutI))
         repeat(30 * 300) { sim.step(1f / 30f) }
         assertTrue("hut was not rebuilt", sim.buildings.find(hutI, true) >= 0)
@@ -240,7 +241,7 @@ class IdleGatherAndCardTest {
         val sim = SimFactory.start(4)
         repeat(30 * 400) { sim.step(1f / 30f) }
         val hutI = SimFactory.buildings.index("hut")
-        sim.removeBuilding(sim.buildings.find(hutI, true))
+        for (b in 0 until sim.buildings.count) if (sim.buildings.alive[b] && sim.buildings.type[b] == hutI) sim.removeBuilding(b)
         var t = 0f
         while (t < 300f && sim.buildings.find(hutI, true) < 0) { sim.step(1f / 30f); t += 1f / 30f }
         assertTrue("hut not rebuilt in 300 s", sim.buildings.find(hutI, true) >= 0)
