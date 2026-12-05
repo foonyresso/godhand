@@ -147,6 +147,23 @@ class Hud {
         }
     }
 
+    /** "Why is nothing built": the planner rules that hold now, each with what it builds, why, and where it stands. */
+    fun drawPlan(c: Canvas, p: Paint, sim: GameSim) {
+        val lines = sim.planLines
+        if (lines.isEmpty()) return
+        val n = minOf(lines.size, 4)
+        val top = 280f + 14f + minOf(sim.realCount, 4) * 42f + 14f
+        UiStyle.panel(c, p, 16f, top, 900f, top + 20f + n * 38f)
+        p.textAlign = Paint.Align.LEFT
+        p.textSize = 24f
+        for (i in 0 until n) {
+            val l = lines[i]
+            val name = PersonInfo.buildingName(l.rule.build)
+            p.color = if (l.status.startsWith("бракує") || l.status.startsWith("немає") || l.status.startsWith("чекає")) Color.rgb(255, 170, 120) else Color.rgb(190, 230, 190)
+            c.drawText("$name: ${l.rule.reason}. ${l.status}", 30f, top + 34f + i * 38f, p)
+        }
+    }
+
     fun drawGoals(c: Canvas, p: Paint, sim: GameSim, w: Int) {
         val text = goalText(sim)
         UiStyle.panel(c, p, 190f, 124f, 190f + 30f + text.length * 15.5f, 190f)

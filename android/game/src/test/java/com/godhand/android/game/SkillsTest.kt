@@ -78,7 +78,7 @@ class SkillsTest {
             assertEquals("seed $seed wood xp", sim.gathered[KIND_WOOD].toLong() * sk[SK_WOOD].xp, total(sim, SK_WOOD) - w0)
             assertEquals("seed $seed stone xp", sim.gathered[KIND_STONE].toLong() * sk[SK_STONE].xp, total(sim, SK_STONE) - s0)
             // campfire 8 s + hut 30 s of work, one xp step per full second
-            val work = sim.bcfg.types.sumOf { it.work }
+            val work = sim.bcfg.def("campfire").work + sim.bcfg.def("hut").work
             assertEquals("seed $seed build xp", work.toLong() * sk[SK_BUILD].xp, total(sim, SK_BUILD) - b0)
             for (p in 0 until sim.realCount) for (k in sk.indices) {
                 assertEquals(sim.curve.levelOf(sim.people.skillXp(p, k)), sim.people.skill(p, k))

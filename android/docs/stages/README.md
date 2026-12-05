@@ -30,7 +30,7 @@ How the other documents fit:
 | 3 | [Hunger and sleep](03-hunger-and-sleep.md) | Stakes: berries, rations, sleep, death, game over | 2 | **built, phone checks pending** | 3, 4a (first steps) |
 | **B. A living settlement** | | | | | |
 | 4 | [Family and homes](04-family-and-homes.md) | Children, ageing, housing limits; the Book of births | 3 | **built, phone checks pending** | 7 |
-| 5 | [Planner and storage](05-planner-and-storage.md) | The settlement picks what to build; real storage and hauling; "why" panel | 4 | rough | 4, 5 |
+| 5 | [Planner and storage](05-planner-and-storage.md) | The settlement picks what to build; real storage and hauling; "why" panel | 4 | **in progress: planner v1 and storage shed built** | 4, 5 |
 | 6 | [New world](06-new-world.md) | A start screen: size, seed, richness, presets, preview | 5 | rough | 1 (sizes), 2, 2b |
 | **C. The year and the god** | | | | | |
 | 7 | [Seasons and weather](07-seasons-and-weather.md) | Four seasons, weather, cold and firewood | 2, 3 | rough | 3a, 18 (cold) |

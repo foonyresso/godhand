@@ -1,7 +1,9 @@
 package com.godhand.android.game
 
 import com.godhand.android.content.BuildingsConfig
+import com.godhand.android.content.Condition
 import com.godhand.android.content.PeopleConfig
+import com.godhand.android.content.PlannerRule
 import com.godhand.android.content.WorldConfig
 
 /**
@@ -85,6 +87,7 @@ class GameSim(
         const val EV_GOAL_SURVIVED = 8
         const val EV_BORN = 9          // a child was born: the baby's index above the kind
         const val EV_HOUSE_READY = 10  // one more hut stands (not the first)
+        const val EV_SHED_READY = 11   // a storage shed stands
         const val REGROW_CAP = 4096
     }
 
@@ -397,21 +400,6 @@ class GameSim(
     /** Beds in use: living people plus places reserved for unborn children. */
     fun housingUsed(): Int = aliveCount() + pregnantCount()
 
-    private fun hutSiteExists(): Boolean {
-        val t = bcfg.index("hut")
-        for (b in 0 until buildings.count) if (buildings.alive[b] && buildings.type[b] == t && buildings.state[b].toInt() == B_SITE) return true
-        return false
-    }
-
-    /** A new hut is wanted: the next child would not fit, somebody could still have one, and no hut is being built. */
-    private fun needsMoreHousing(): Boolean {
-        if (buildings.count >= BUILDING_CAP - 2 || hutSiteExists()) return false
-        if (housingUsed() + 1 <= housingCapacity()) return false
-        if (aliveCount() >= fam.maxPeople) return false
-        for (p in 0 until realCount) if (isAlive(p) && people.sex[p].toInt() == 1 && people.age[p] <= fam.fertileMaxAge) return true
-        return false
-    }
-
     /** Once per game day: ageing, death of old age, new pregnancies. */
     private fun familyDaily() {
         val d = day
@@ -568,8 +556,9 @@ class GameSim(
         when (bcfg.types[buildings.type[b]].id) {
             "campfire" -> events.add(EV_CAMPFIRE_LIT)
             "hut" -> events.add(if (buildings.count > 0 && hutsDone() <= 1) EV_HUT_READY else EV_HOUSE_READY)
+            "shed" -> events.add(EV_SHED_READY)
         }
-        if (!stage1Done && planDone()) { stage1Done = true; events.add(EV_STAGE_DONE) }
+        if (!stage1Done && starterDone()) { stage1Done = true; events.add(EV_STAGE_DONE) }
     }
 
     /** Remove a building or site (meteor). The wreck is indestructible. */
@@ -584,35 +573,91 @@ class GameSim(
         if (bd >= 0 && people.siteJob[bd] == b) dropSite(bd)
     }
 
-    private fun planDone(): Boolean = bcfg.startPlan.all { buildings.find(bcfg.index(it), true) >= 0 }
+    // ======================= planner (Stage 5) =======================
 
-    /** Index of the first start-plan entry with no building or site, or -1. */
-    private fun firstUnpaid(): Int {
-        for (id in bcfg.startPlan) { val idx = bcfg.index(id); if (buildings.find(idx) < 0) return idx }
-        return -1
+    /** One line of the planner panel: a rule whose conditions hold, what it builds and where it stands. */
+    class PlanLine(val rule: PlannerRule, val status: String)
+    /** What the planner sees now, best first (for the panel "why is nothing being built"). Rebuilt every planner tick. */
+    var planLines: List<PlanLine> = emptyList(); private set
+    /** Building type the head rule wants right now, or -1: gatherers collect its cost first. */
+    private var wantIdx = -1
+
+    /** Storage per resource: the wreck's cap plus every finished shed. */
+    fun stockCap(): Int {
+        var n = pcfg.wreckCap
+        for (b in 0 until buildings.count) if (buildings.alive[b] && buildings.state[b].toInt() == B_DONE) n += bcfg.types[buildings.type[b]].storage
+        return n
     }
 
-    private fun previousDone(typeIdx: Int): Boolean {
-        for (id in bcfg.startPlan) {
-            val idx = bcfg.index(id)
-            if (idx == typeIdx) return true
-            if (buildings.find(idx, true) < 0) return false
+    private fun starterDone(): Boolean = buildings.find(bcfg.index("campfire"), true) >= 0 && buildings.find(bcfg.index("hut"), true) >= 0
+
+    private fun countOf(typeIdx: Int, doneOnly: Boolean = false): Int {
+        var n = 0
+        for (b in 0 until buildings.count) if (buildings.alive[b] && buildings.type[b] == typeIdx && (!doneOnly || buildings.state[b].toInt() == B_DONE)) n++
+        return n
+    }
+
+    private fun holds(c: Condition): Boolean = when (c.type) {
+        "none" -> countOf(bcfg.index(c.building)) == 0
+        "done" -> countOf(bcfg.index(c.building), true) > 0
+        "housing_short" -> housingShort()
+        "stock_full" -> { val cap = stockCap(); stock[KIND_WOOD] * 100 >= c.percent * cap || stock[KIND_STONE] * 100 >= c.percent * cap }
+        else -> false
+    }
+
+    /** The next child would not fit, somebody could still have one. */
+    private fun housingShort(): Boolean {
+        if (!familyOn || housingUsed() + 1 <= housingCapacity() || aliveCount() >= fam.maxPeople) return false
+        for (p in 0 until realCount) if (isAlive(p) && people.sex[p].toInt() == 1 && people.age[p] <= fam.fertileMaxAge) return true
+        return false
+    }
+
+    private fun anySite(): Boolean {
+        for (b in 0 until buildings.count) if (buildings.alive[b] && buildings.state[b].toInt() == B_SITE) return true
+        return false
+    }
+
+    private fun noNodes(kind: Int): Boolean {
+        val type = world.objectIndex(if (kind == KIND_WOOD) "tree" else "boulder")
+        var n = 0
+        for (c in map.chunkNodes[type]) n += c
+        return n == 0
+    }
+
+    /**
+     * Runs the rules (priority order). Every rule whose conditions hold gets a status; the first one with no site yet is the head:
+     * it is paid for and started when the stock allows and a place exists. One site at a time. Cost depends on the number of rules, not people.
+     */
+    private fun plannerTick() {
+        if (buildings.count == 0 || buildings.count >= BUILDING_CAP - 2) return
+        val lines = ArrayList<PlanLine>()
+        var head = true
+        wantIdx = -1
+        for (r in bcfg.planner) {
+            if (!r.when_.all { holds(it) }) continue
+            val idx = bcfg.index(r.build)
+            if (countOf(idx) >= r.limit) continue
+            val site = buildings.find(idx).let { if (it >= 0 && buildings.state[it].toInt() == B_SITE) it else -1 }
+            if (site >= 0) { lines.add(PlanLine(r, "будується ${(buildings.progress[site] / buildings.work[site].coerceAtLeast(0.01f) * 100f).toInt().coerceIn(0, 100)}%")); continue }
+            if (!head) { lines.add(PlanLine(r, "у черзі")); continue }
+            head = false
+            val d = bcfg.types[idx]
+            wantIdx = idx
+            if (anySite()) { lines.add(PlanLine(r, "чекає: будується інша будівля")); continue }
+            if (stock[KIND_WOOD] < d.wood || stock[KIND_STONE] < d.stone) {
+                val why = StringBuilder("бракує:")
+                if (stock[KIND_WOOD] < d.wood) why.append(" дерево ${stock[KIND_WOOD]}/${d.wood}").append(if (noNodes(KIND_WOOD)) " (дерев на карті немає)" else "")
+                if (stock[KIND_STONE] < d.stone) why.append(" камінь ${stock[KIND_STONE]}/${d.stone}").append(if (noNodes(KIND_STONE)) " (каменю на карті немає)" else "")
+                lines.add(PlanLine(r, why.toString())); continue
+            }
+            val place = findSite(d.w, d.h, idx)
+            if (place == null) { lines.add(PlanLine(r, "немає вільного місця")); continue }
+            stock[KIND_WOOD] -= d.wood; stock[KIND_STONE] -= d.stone
+            spent[KIND_WOOD] += d.wood; spent[KIND_STONE] += d.stone
+            addBuilding(idx, place % map.width, place / map.width, B_SITE)
+            lines.add(PlanLine(r, "починається"))
         }
-        return true
-    }
-
-    private fun tryStartConstruction() {
-        var idx = firstUnpaid()
-        if (idx < 0) { // the start plan is done: a tiny builder rule (the seed of the Stage 5 planner) adds a hut when beds run out
-            if (!familyOn || !needsMoreHousing()) return
-            idx = bcfg.index("hut")
-        } else if (!previousDone(idx)) return
-        val d = bcfg.types[idx]
-        if (stock[KIND_WOOD] < d.wood || stock[KIND_STONE] < d.stone) return
-        val site = findSite(d.w, d.h, idx) ?: return
-        stock[KIND_WOOD] -= d.wood; stock[KIND_STONE] -= d.stone
-        spent[KIND_WOOD] += d.wood; spent[KIND_STONE] += d.stone
-        addBuilding(idx, site % map.width, site / map.width, B_SITE)
+        planLines = lines
     }
 
     /** Top-left tile of a free spot: campfire 2-5 tiles from the wreck, others 3-7 tiles from the campfire. */
@@ -778,7 +823,7 @@ class GameSim(
         // keep working the same node if it still exists and the stock is still short (a task),
         // or, for free gathering, while no task is waiting and the stock is below the cap
         val task = nodeAlive(p) && deficit(kind) > 0
-        val free = !task && nodeAlive(p) && pp.freeJob[p] && stock[kind] < pcfg.wreckCap && !taskWaiting()
+        val free = !task && nodeAlive(p) && pp.freeJob[p] && stock[kind] < stockCap() && !taskWaiting()
         if (task || free) {
             if (task) pp.freeJob[p] = false
             val t = pp.jobTile[p]
@@ -793,7 +838,7 @@ class GameSim(
         toIdle(p, pcfg.pause.toFloat())
     }
 
-    /** What the settlement still wants, per kind: first unbuilt plan entry, then the stock targets. */
+    /** What the settlement still wants, per kind: the cost of the building the planner wants now, else the stock targets. */
     fun needed(kind: Int): Int {
         if (kind == KIND_FOOD) {
             if (!needsOn) return 0
@@ -801,8 +846,7 @@ class GameSim(
             val reserve = if (familyOn) Math.ceil((aliveCount() + pregnantCount() + 1) * fam.foodReserveDays * pcfg.needs.foodPerDay / pcfg.needs.ration).toInt() else 0
             return maxOf(pcfg.needs.foodTarget, reserve)
         }
-        val idx = firstUnpaid()
-        if (idx >= 0) { val d = bcfg.types[idx]; return if (kind == KIND_WOOD) d.wood else if (kind == KIND_STONE) d.stone else 0 }
+        if (wantIdx >= 0) { val d = bcfg.types[wantIdx]; return if (kind == KIND_WOOD) d.wood else if (kind == KIND_STONE) d.stone else 0 }
         return if (kind == KIND_WOOD) pcfg.stockWood else if (kind == KIND_STONE) pcfg.stockStone else 0
     }
 
@@ -953,7 +997,7 @@ class GameSim(
     private fun plan() {
         val pp = people
         if (familyOn) births()
-        tryStartConstruction()
+        plannerTick()
         val taskNow = taskWaiting()
         for (p in 0 until pp.count) {
             if (pp.dummy[p]) continue
@@ -987,7 +1031,7 @@ class GameSim(
     private fun assignFreeGather(p: Int): Boolean {
         val first = if (stock[KIND_STONE] < stock[KIND_WOOD]) orderStoneFirst else orderWoodFirst
         for (k in first) {
-            if (stock[k] >= pcfg.wreckCap) continue
+            if (stock[k] >= stockCap()) continue
             if (assignGather(p, k, free = true)) return true
         }
         return false

@@ -2,7 +2,17 @@
   "types": [
     {"id": "wreck",    "size": [3, 2], "cost": {},                      "work": 0,  "blocks": true},
     {"id": "campfire", "size": [1, 1], "cost": {"wood": 6},             "work": 8,  "blocks": true},
-    {"id": "hut",      "size": [2, 2], "cost": {"wood": 12, "stone": 8}, "work": 30, "blocks": true, "housingSlots": 2}
+    {"id": "hut",      "size": [2, 2], "cost": {"wood": 12, "stone": 8}, "work": 30, "blocks": true, "housingSlots": 2},
+    {"id": "shed",     "size": [2, 1], "cost": {"wood": 14, "stone": 6}, "work": 20, "blocks": true, "storage": 100}
   ],
-  "startPlan": ["campfire", "hut"]
+  "planner": [
+    {"id": "campfire",  "build": "campfire", "priority": 100, "reason": "Потрібне вогнище",
+     "when": [{"type": "none", "building": "campfire"}]},
+    {"id": "first_hut", "build": "hut", "priority": 90, "reason": "Потрібен перший притулок",
+     "when": [{"type": "done", "building": "campfire"}, {"type": "none", "building": "hut"}]},
+    {"id": "more_beds", "build": "hut", "priority": 70, "reason": "Бракує ліжок для родини",
+     "when": [{"type": "done", "building": "hut"}, {"type": "housing_short"}]},
+    {"id": "storage",   "build": "shed", "priority": 50, "limit": 4, "reason": "Склад майже повний",
+     "when": [{"type": "done", "building": "hut"}, {"type": "stock_full", "percent": 80}]}
+  ]
 }

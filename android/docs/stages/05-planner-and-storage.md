@@ -38,3 +38,10 @@ Stage 4: a growing family, huts, the wreck as the only stockpile, the `startPlan
 
 ## Sources
 GAME_DESIGN 3.3, 5.2, 5.3, 15.1, 16.4, 16.6; RM 4, RM 5.
+
+## Progress (slice 1: planner v1, storage cap, "why" panel)
+- `buildings.json` key `planner`: rules `{id, build, priority, limit, reason, when[]}`. Condition types the code knows: `none`, `done`, `housing_short`, `stock_full`. Unknown types or buildings reject the whole file (fallback to the bundled copy). The `startPlan` script and the Stage 4 hut rule are gone; the old order campfire -> hut -> more huts is now three rules.
+- `GameSim.plannerTick` runs every planner tick (0.5 s), cost depends on the number of rules, not people. One site at a time; the first rule with no site is the head and is paid when the stock and a place allow. `planLines` holds a status per rule: building N%, waiting, queued, "бракує: дерево 3/12", "дерев на карті немає", "немає вільного місця".
+- New building `shed` (storage shed): +100 storage of each resource (`storage` in `buildings.json`). `stockCap()` = wreck cap + sheds. Rule `storage` builds one when wood or stone fills 80% of the cap (up to 4).
+- HUD panel under the people list shows the rules that hold now with their reason and status.
+- Still to do in Stage 5: real storage with slots and reservation, hauling from storage to sites, woodcutter and stonecutter posts, job table with weights, tasks with deadlines and cancel conditions, site finder v2.

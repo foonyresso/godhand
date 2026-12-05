@@ -133,3 +133,47 @@ class KinshipTest {
         assertTrue(l2.any { it.startsWith("Син") })
     }
 }
+
+class PlannerTest {
+    private val dt = 1f / 30f
+    private fun days(sim: GameSim, d: Int) {
+        val steps = (d * TestData.world.calendar.dayLength / dt).toInt()
+        for (k in 0 until steps) sim.step(dt)
+    }
+
+    @Test fun rulesBuildCampfireHutAndThenGrow() {
+        val sim = SimFactory.start(2)
+        days(sim, 150)
+        val b = sim.bcfg
+        assertTrue(sim.buildings.find(b.index("campfire"), true) >= 0)
+        assertTrue(sim.buildings.find(b.index("hut"), true) >= 0)
+        var done = 0
+        for (i in 1 until sim.buildings.count) if (sim.buildings.alive[i] && sim.buildings.state[i].toInt() == B_DONE) done++
+        assertTrue("only $done buildings", done >= 5)
+        assertTrue(sim.planLines.all { it.status.isNotEmpty() })
+    }
+
+    @Test fun shedsRaiseTheStorageCap() {
+        val sim = SimFactory.start(1)
+        assertEquals(sim.pcfg.wreckCap, sim.stockCap())
+        sim.addBuilding(sim.bcfg.index("shed"), sim.map.landingX + 8, sim.map.landingY + 8, B_DONE)
+        assertEquals(sim.pcfg.wreckCap + sim.bcfg.def("shed").storage, sim.stockCap())
+    }
+
+    @Test fun missingTreesAreNamedNotSilent() {
+        val sim = SimFactory.start(3)
+        val m = sim.map
+        for (i in 0 until m.size) if (m.obj[i].toInt() == 1) m.setObject(i % m.width, i / m.width, 0, 0)
+        sim.stock[KIND_WOOD] = 0
+        days(sim, 2)
+        val line = sim.planLines.firstOrNull()
+        assertTrue("no plan line", line != null)
+        assertTrue(line!!.status, line.status.contains("дерев на карті немає"))
+    }
+
+    @Test fun unknownConditionsAreRejected() {
+        val good = TestData.text("buildings.json")
+        com.godhand.android.content.BuildingsConfig.parse(good)
+        try { com.godhand.android.content.BuildingsConfig.parse(good.replace("housing_short", "magic")); org.junit.Assert.fail() } catch (e: com.godhand.android.content.ConfigException) {}
+    }
+}

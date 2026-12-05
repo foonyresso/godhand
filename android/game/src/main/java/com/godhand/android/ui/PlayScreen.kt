@@ -151,6 +151,7 @@ class PlayScreen private constructor(
             GameSim.EV_HUNGRY -> "Запаси їжі закінчились. Шукайте ягоди"
             GameSim.EV_STARVING -> "${s.nameOf(e shr 8)} помирає з голоду"
             GameSim.EV_BORN -> "Народилась дитина: ${s.nameOf(e shr 8)}"
+            GameSim.EV_SHED_READY -> "Склад збудовано: місця більше"
             GameSim.EV_HOUSE_READY -> "Ще одна хатина готова"
             GameSim.EV_DIED -> "${s.nameOf(e shr 8)} помер"
             GameSim.EV_GAME_OVER -> "Усі загинули"
@@ -439,7 +440,7 @@ class PlayScreen private constructor(
         config.warnings.firstOrNull()?.let { paint.color = Color.rgb(255, 200, 80); c.drawText(it, 20f, 170f, paint) }
         hud.draw(c, paint, clock.speed)
         sim?.let { hud.drawTools(c, paint, it.dummyCount, clock.speed, skipTarget >= 0.0) }
-        sim?.let { hud.drawCounters(c, paint, it); hud.drawClock(c, paint, it); hud.drawPeople(c, paint, it); hud.drawGoals(c, paint, it, w); if (it.gameOver) drawGameOver(c, it); card.draw(c, paint, it); if (stockWin.open) stockWin.draw(c, paint, it, w, h) }
+        sim?.let { hud.drawCounters(c, paint, it); hud.drawClock(c, paint, it); hud.drawPeople(c, paint, it); hud.drawPlan(c, paint, it); hud.drawGoals(c, paint, it, w); if (it.gameOver) drawGameOver(c, it); card.draw(c, paint, it); if (stockWin.open) stockWin.draw(c, paint, it, w, h) }
         if (sim == null) drawChooser(c)
         paint.textAlign = Paint.Align.CENTER
         paint.textSize = 24f
