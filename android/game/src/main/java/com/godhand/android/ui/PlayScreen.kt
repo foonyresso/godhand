@@ -150,6 +150,8 @@ class PlayScreen private constructor(
             GameSim.EV_HUT_READY -> "Перший притулок готовий"
             GameSim.EV_HUNGRY -> "Запаси їжі закінчились. Шукайте ягоди"
             GameSim.EV_STARVING -> "${s.nameOf(e shr 8)} помирає з голоду"
+            GameSim.EV_BORN -> "Народилась дитина: ${s.nameOf(e shr 8)}"
+            GameSim.EV_HOUSE_READY -> "Ще одна хатина готова"
             GameSim.EV_DIED -> "${s.nameOf(e shr 8)} помер"
             GameSim.EV_GAME_OVER -> "Усі загинули"
             GameSim.EV_GOAL_SURVIVED -> "Ви вижили ${s.pcfg.needs.goalDays} днів!"

@@ -123,7 +123,8 @@ class WorldView(private val sim: GameSim, private val atlas: WorldAtlas, private
         val bob = if (moving) Math.abs(Math.sin((sim.time * 12f + p).toDouble())).toFloat() * 1.5f else 0f
         val x = ix[p]; val y = iy[p] - bob
         highlight.drawBehind(c, Highlight.KIND_PERSON, p, x, y - 7f, 20f, 22f)
-        dst.set(x - 8f, y - 15f, x + 8f, y + 1f)
+        val k = if (sim.familyOn && p < sim.realCount && sim.isChild(p)) sim.fam.childScale.toFloat() else 1f // children are smaller
+        dst.set(x - 8f * k, y - 15f * k, x + 8f * k, y + 1f)
         val lying = st == S_SLEEP || st == S_DEAD
         paint.alpha = if (st == S_DEAD) 120 else 255
         if (lying) { c.save(); c.rotate(if (pp.facing[p].toInt() == 0) 90f else -90f, x, y) }

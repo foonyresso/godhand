@@ -33,6 +33,7 @@ class RunSnapshot private constructor(val seed: Long, val worldSeconds: Double, 
             list.add(Section(SEC_PEOPLE, V_PEOPLE, writePeople(sim)))
             list.add(Section(SEC_BUILDINGS, V_BUILDINGS, writeBuildings(sim)))
             list.add(Section(SEC_NEEDS, V_NEEDS, writeNeeds(sim)))
+            list.add(Section(SEC_FAMILY, V_FAMILY, writeFamily(sim)))
             if (view != null) list.add(Section(SEC_VIEW, V_VIEW, bytes { it.writeFloat(view.camX); it.writeFloat(view.camY); it.writeFloat(view.zoom) }))
             return RunSnapshot(sim.map.seed, sim.worldSeconds, list, ++counter)
         }
@@ -44,6 +45,7 @@ class RunSnapshot private constructor(val seed: Long, val worldSeconds: Double, 
         const val V_BUILDINGS = 1
         const val V_VIEW = 1
         const val V_NEEDS = 1
+        const val V_FAMILY = 1
 
         internal fun bytes(f: (DataOutputStream) -> Unit): ByteArray {
             val b = ByteArrayOutputStream()
@@ -67,6 +69,31 @@ class RunSnapshot private constructor(val seed: Long, val worldSeconds: Double, 
             for (p in 0 until sim.realCount) { o.writeFloat(pp.food[p]); o.writeFloat(pp.tired[p]); o.writeFloat(pp.starving[p]) }
             o.writeInt(sim.regrowCount)
             for (k in 0 until sim.regrowCount) { o.writeInt(sim.regrowTile[k]); o.writeUTF(sim.world.objects[sim.regrowType[k] - 1].id); o.writeDouble(sim.regrowAt[k]) }
+        }
+
+        /** Stage 4: the Book of births (parents, birth and death days) and pregnancies. A save without it comes from before Stage 4. */
+        private fun writeFamily(sim: GameSim) = bytes { o ->
+            val pp = sim.people
+            o.writeBoolean(sim.familyOn); o.writeLong(sim.famRng.state); o.writeInt(sim.lastFamilyDay)
+            o.writeInt(sim.realCount)
+            for (p in 0 until sim.realCount) {
+                o.writeInt(pp.birthDay[p]); o.writeInt(pp.fatherId[p]); o.writeInt(pp.motherId[p]); o.writeInt(pp.deathDay[p])
+                o.writeDouble(pp.dueAt[p]); o.writeInt(pp.dueFather[p]); o.writeInt(pp.lastBirthDay[p])
+            }
+        }
+
+        private fun readFamily(data: ByteArray, sim: GameSim) {
+            val i = DataInputStream(ByteArrayInputStream(data))
+            val pp = sim.people
+            sim.familyOn = i.readBoolean(); sim.famRng.state = i.readLong(); sim.lastFamilyDay = i.readInt()
+            val n = i.readInt()
+            if (n != sim.realCount) corrupt("family of $n people, run has ${sim.realCount}")
+            for (p in 0 until n) {
+                pp.birthDay[p] = i.readInt(); pp.fatherId[p] = i.readInt(); pp.motherId[p] = i.readInt(); pp.deathDay[p] = i.readInt()
+                pp.dueAt[p] = i.readDouble(); pp.dueFather[p] = i.readInt(); pp.lastBirthDay[p] = i.readInt()
+                if (pp.fatherId[p] < -1 || pp.fatherId[p] >= n || pp.motherId[p] < -1 || pp.motherId[p] >= n || pp.dueFather[p] < -1 || pp.dueFather[p] >= n) corrupt("person $p has bad parents")
+                if (!pp.dueAt[p].isFinite()) corrupt("person $p has a bad due time")
+            }
         }
 
         private fun readNeeds(data: ByteArray, sim: GameSim) {
@@ -147,7 +174,7 @@ class RunSnapshot private constructor(val seed: Long, val worldSeconds: Double, 
             val parsed = SaveContainer.read(bytes)
             try {
                 for ((id, s) in parsed.sections) {
-                    val known = when (id) { SEC_META -> V_META; SEC_MAP -> V_MAP; SEC_PEOPLE -> V_PEOPLE; SEC_BUILDINGS -> V_BUILDINGS; SEC_VIEW -> V_VIEW; SEC_NEEDS -> V_NEEDS; else -> continue }
+                    val known = when (id) { SEC_META -> V_META; SEC_MAP -> V_MAP; SEC_PEOPLE -> V_PEOPLE; SEC_BUILDINGS -> V_BUILDINGS; SEC_VIEW -> V_VIEW; SEC_NEEDS -> V_NEEDS; SEC_FAMILY -> V_FAMILY; else -> continue }
                     if (s.version > known) throw SaveException(SaveError.TOO_NEW, "section $id version ${s.version}, this game reads up to $known")
                     if (s.version < 1) corrupt("section $id version 0")
                 }
@@ -159,6 +186,8 @@ class RunSnapshot private constructor(val seed: Long, val worldSeconds: Double, 
                 readMeta(parsed.need(SEC_META).data, sim)
                 val needs = parsed.sections[SEC_NEEDS]
                 if (needs != null) readNeeds(needs.data, sim) else sim.needsOn = false // a run from before Stage 3 has no berries: nobody starves in it
+                val family = parsed.sections[SEC_FAMILY]
+                if (family != null) readFamily(family.data, sim) else for (p in 0 until sim.realCount) sim.setBirthFromAge(p) // a run from before Stage 4: the founders get birth days from their age
                 checkLinks(sim)
                 val view = parsed.sections[SEC_VIEW]?.let { s ->
                     val i = DataInputStream(ByteArrayInputStream(s.data))

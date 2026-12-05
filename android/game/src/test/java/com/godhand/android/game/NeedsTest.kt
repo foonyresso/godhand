@@ -53,6 +53,7 @@ class NeedsTest {
 
     @Test fun berriesGrowBack() {
         val sim = SimFactory.start(2)
+        sim.familyOn = false // a fixed pair: this test is about berries, not children
         val steps = (40 * dayLen() / dt).toInt()
         var bare = 0
         for (k in 0 until steps) { sim.step(dt); if (sim.regrowCount > bare) bare = sim.regrowCount }
@@ -98,6 +99,7 @@ class NeedsTest {
             parsed.sections.values.filter { it.id != SEC_NEEDS }.map { Section(it.id, it.version, it.data) })
         val legacy = RunSnapshot.restore(old, TestData.world, SimFactory.people, SimFactory.buildings).sim
         assertFalse(legacy.needsOn)
+        legacy.familyOn = false
         repeat((12 * dayLen() / dt).toInt()) { legacy.step(dt) }
         assertEquals(2, legacy.aliveCount())
     }

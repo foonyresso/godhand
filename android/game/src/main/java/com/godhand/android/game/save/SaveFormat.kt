@@ -27,6 +27,7 @@ const val SEC_PEOPLE = 3
 const val SEC_BUILDINGS = 4
 const val SEC_VIEW = 5      // camera
 const val SEC_NEEDS = 6     // Stage 3: food, tiredness, game over, bushes that grow back
+const val SEC_FAMILY = 7    // Stage 4: Book of births, pregnancies
 
 enum class SaveError { CORRUPT, TOO_NEW, INCOMPATIBLE }
 

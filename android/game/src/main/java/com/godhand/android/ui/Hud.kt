@@ -85,6 +85,17 @@ class Hud {
         p.textSize = 30f
         p.color = Color.rgb(255, 235, 170)
         c.drawText(text, 210f, 245f, p)
+        if (sim.familyOn) {
+            // people (children in brackets, then unborn ones), and beds: used (unborn children keep a place) of all
+            val kids = sim.childCount(); val preg = sim.pregnantCount()
+            val fam = "Люди ${sim.aliveCount()}" + (if (kids > 0) " (діти $kids)" else "") + (if (preg > 0) " +$preg" else "") +
+                " · Житло ${sim.housingUsed()}/${sim.housingCapacity()}"
+            val left = 190f + 40f + text.length * 17f + 14f
+            UiStyle.panel(c, p, left, 202f, left + 40f + fam.length * 15f, 268f)
+            p.textSize = 28f
+            p.color = Color.rgb(190, 230, 190)
+            c.drawText(fam, left + 20f, 245f, p)
+        }
     }
 
     // ---- goals and toasts ----
